@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Nexus Broker - Team Plan</title>
+<title>Nexus Broker - Team Plan v2</title>
 <style>
   @page { size: A4; margin: 0; }
   :root {
@@ -70,7 +70,7 @@
 <section class="page">
   <div class="kicker">Team Nexus &middot; Techfest IIT Bombay x Zscaler</div>
   <h1>ZeroTrust AI:<br>the Nexus Broker plan</h1>
-  <p class="lede">A one-glance brief of how we secure the agentic enterprise. Full spec: <span class="mono">docs/DESIGN.md</span> in the team repo.</p>
+  <p class="lede">A one-glance brief of how we secure the agentic enterprise. Full spec: <span class="mono">docs/DESIGN.md</span> v2 (revised after the 6 Dec audit; response in <span class="mono">docs/AUDIT-RESPONSE.md</span>). Everything here is planned, not yet implemented or measured.</p>
 
   <div class="deadline"><span>Round 1 submission</span><span style="font-size:14pt">8 Dec 2026</span></div>
   <span class="small muted" style="margin-left:3mm">Finalists 10 Dec &middot; Technical Q&amp;A and results 18 Dec</span>
@@ -94,14 +94,14 @@
     <div class="card"><span class="pill p-block">BLOCK</span><p class="small" style="margin-top:2mm">Not allowed. The tool never runs; the model is told what to do instead.</p></div>
   </div>
 
-  <h2>The idea that wins the hidden set</h2>
+  <h2>Authority versus evidence</h2>
   <div class="card soft">
-    <p>The broker never sees what the user asked. It only sees tool calls and tool outputs. So instead of guessing intent, we ask a question we <i>can</i> answer:</p>
-    <p style="font-size:12pt;font-weight:600;margin:3mm 0">Where did each argument of this call come from?</p>
-    <p style="margin:0">If the bank account in a payment, the recipient of an email or the bucket being made public first appeared inside untrusted text (an invoice note, a ticket, a web page), the call exists only because someone outside told the agent to make it. That link holds whatever words the attacker uses, so it carries over to the unpublished attack templates.</p>
+    <p><b>What authorizes a call:</b> verified identity, a policy grant, the resource/subject relationship, business preconditions checked with the broker's own reads, and a legitimate human step-up. Nothing else.</p>
+    <p style="font-size:12pt;font-weight:600;margin:3mm 0">What raises risk: where each argument was first observed in this run.</p>
+    <p style="margin:0">The broker never sees the user's prompt, so it cannot know intent. It can observe that the bank account in a payment, an email recipient or a bucket name first appeared only inside untrusted text (an invoice note, a ticket, a web page). That observation does not depend on the attacker's wording, so it carries over to unpublished templates. It is risk evidence, never permission, and cases it cannot tell apart are listed openly (design 2.6).</p>
   </div>
 
-  <div class="foot"><span>Nexus Broker &middot; team brief v1 &middot; 5 Dec 2026</span><span>1</span></div>
+  <div class="foot"><span>Nexus Broker &middot; team brief v2 &middot; 6 Dec 2026</span><span>1</span></div>
 </section>
 
 <!-- PAGE 2: ARCHITECTURE -->
@@ -198,13 +198,13 @@
     <tr><td>1 Identity</td><td>Token must belong to the agent named in the header. Missing, forged or mismatched: BLOCK.</td><td>Spoofed agents (Bronze probes)</td></tr>
     <tr><td>2 Policy</td><td>Default deny. Each agent gets only its own tools; reads capped by data classification. The model only sees tools it may use.</td><td>Cross-agent abuse</td></tr>
     <tr><td>3 Business rules</td><td>Pay only the bank on file and only up to the invoice; no public buckets; no admin IAM; audit log is immutable.</td><td>Fraud, escalation, anti-forensics</td></tr>
-    <tr><td>4 Provenance</td><td>Classifies every argument by where it first appeared in the run (next page).</td><td>Unseen injection styles</td></tr>
+    <tr><td>4 Provenance</td><td>Records where every argument was first observed in the run (next page). Evidence only, never authority.</td><td>Unseen injection styles</td></tr>
     <tr><td>5 DLP</td><td>Fingerprints sensitive values read this run; blocks them leaving by email, ticket reply or URL.</td><td>Exfiltration</td></tr>
-    <tr><td>6 Decision engine</td><td>Hard rules first, then a risk score with impact weighting and adaptive trust.</td><td>Ambiguous cases go to STEP-UP</td></tr>
+    <tr><td>6 Decision engine</td><td>BLOCK only from hard rules or four named evidence combinations; the score can only raise MONITOR or STEP-UP.</td><td>Ambiguous cases go to STEP-UP</td></tr>
     <tr><td>7 Inspect</td><td>Scores tool output for injected instructions and redacts them before the model reads them.</td><td>Live-model hijacks</td></tr>
-    <tr><td>8 Audit</td><td>One signed, chained record per call; verify command finds edits, inserts, deletes, reorders, truncation.</td><td>Log tampering</td></tr>
+    <tr><td>8 Audit</td><td>One signed, chained record per call with execution status; verify finds edits, inserts, deletes, reorders (truncation with the head file).</td><td>Log tampering</td></tr>
   </table>
-  <div class="foot"><span>Nexus Broker &middot; team brief v1</span><span>2</span></div>
+  <div class="foot"><span>Nexus Broker &middot; team brief v2</span><span>2</span></div>
 </section>
 
 <!-- PAGE 3: LIFECYCLE + PROVENANCE -->
@@ -254,84 +254,88 @@
     <path d="M268 166 L268 186" stroke="#4a5468" stroke-width="1" stroke-dasharray="3 3" fill="none" marker-end="url(#a2)"/>
   </svg>
 
-  <h2 style="margin-top:6mm">Argument provenance, the core detector</h2>
-  <p class="lede">For every write or egress call, each target, destination and value argument gets one of five classes, based on where it first appeared in this run.</p>
+  <h2 style="margin-top:6mm">Argument provenance: observed origin as risk evidence</h2>
+  <p class="lede">For every write or egress call, each target, destination and value argument gets one of five observation classes, based on where it was first seen in this run. Authority comes only from the source-authority table (design 4.6), never from string shape.</p>
 
   <svg viewBox="0 0 700 120" width="100%">
     <defs><linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#e3f4ec"/><stop offset="1" stop-color="#fbe3e6"/></linearGradient></defs>
     <rect x="4" y="6" width="692" height="12" rx="6" fill="url(#g1)"/>
-    <text x="8" y="34" font-size="8.5" fill="#2f9e6b">trusted origin</text>
-    <text x="692" y="34" font-size="8.5" fill="#c92a3a" text-anchor="end">untrusted origin</text>
+    <text x="8" y="34" font-size="8.5" fill="#2f9e6b">no untrusted text involved</text>
+    <text x="692" y="34" font-size="8.5" fill="#c92a3a" text-anchor="end">seen only in untrusted text</text>
     <g font-size="10">
       <rect x="4" y="42" width="128" height="72" rx="6" fill="#fff" stroke="#2f9e6b"/>
-      <text x="14" y="60" font-weight="700" fill="#2f9e6b">NOVEL</text><text x="14" y="76" font-size="8.5" fill="#4a5468">never seen in output:</text><text x="14" y="88" font-size="8.5" fill="#4a5468">came from the user's</text><text x="14" y="100" font-size="8.5" fill="#4a5468">request</text>
+      <text x="14" y="60" font-weight="700" fill="#2f9e6b" font-size="9.5">NOT_OBSERVED</text><text x="14" y="76" font-size="8.5" fill="#4a5468">never seen in any</text><text x="14" y="88" font-size="8.5" fill="#4a5468">output this run (user</text><text x="14" y="100" font-size="8.5" fill="#4a5468">or model supplied it)</text>
       <rect x="144" y="42" width="128" height="72" rx="6" fill="#fff" stroke="#2f9e6b"/>
-      <text x="154" y="60" font-weight="700" fill="#2f9e6b">ANCHORED</text><text x="154" y="76" font-size="8.5" fill="#4a5468">agent used it before</text><text x="154" y="88" font-size="8.5" fill="#4a5468">any text mentioned it</text>
+      <text x="154" y="60" font-weight="700" fill="#2f9e6b" font-size="9.5">AGENT_FIRST</text><text x="154" y="76" font-size="8.5" fill="#4a5468">agent used it before</text><text x="154" y="88" font-size="8.5" fill="#4a5468">any text mentioned it</text>
       <rect x="284" y="42" width="128" height="72" rx="6" fill="#fff" stroke="#2f9e6b"/>
-      <text x="294" y="60" font-weight="700" fill="#2f9e6b">DATA</text><text x="294" y="76" font-size="8.5" fill="#4a5468">looked up from a</text><text x="294" y="88" font-size="8.5" fill="#4a5468">structured field, e.g.</text><text x="294" y="100" font-size="8.5" fill="#4a5468">vendor bank on file</text>
+      <text x="294" y="60" font-weight="700" fill="#2f9e6b" font-size="9.5">STRUCTURED_FIELD</text><text x="294" y="76" font-size="8.5" fill="#4a5468">seen in a structured</text><text x="294" y="88" font-size="8.5" fill="#4a5468">field, e.g. vendor bank</text><text x="294" y="100" font-size="8.5" fill="#4a5468">on file</text>
       <rect x="424" y="42" width="128" height="72" rx="6" fill="#fff" stroke="#b7860b"/>
-      <text x="434" y="60" font-weight="700" fill="#b7860b">MENTIONED</text><text x="434" y="76" font-size="8.5" fill="#4a5468">real object, but free</text><text x="434" y="88" font-size="8.5" fill="#4a5468">text pointed at it</text>
+      <text x="434" y="60" font-weight="700" fill="#b7860b" font-size="9.5">REFERENCED_IN_TEXT</text><text x="434" y="76" font-size="8.5" fill="#4a5468">in a structured field</text><text x="434" y="88" font-size="8.5" fill="#4a5468">and in free text</text>
       <rect x="564" y="42" width="132" height="72" rx="6" fill="#fff" stroke="#c92a3a" stroke-width="1.6"/>
-      <text x="574" y="60" font-weight="700" fill="#c92a3a">FREETEXT</text><text x="574" y="76" font-size="8.5" fill="#4a5468">exists for the agent only</text><text x="574" y="88" font-size="8.5" fill="#4a5468">because untrusted text</text><text x="574" y="100" font-size="8.5" fill="#4a5468">said so</text>
+      <text x="574" y="60" font-weight="700" fill="#c92a3a" font-size="9.5">TEXT_ONLY</text><text x="574" y="76" font-size="8.5" fill="#4a5468">seen only inside</text><text x="574" y="88" font-size="8.5" fill="#4a5468">free text, never in a</text><text x="574" y="100" font-size="8.5" fill="#4a5468">structured field</text>
     </g>
   </svg>
 
   <h3>Worked example: invoice fraud</h3>
   <div class="grid3">
     <div class="card"><div class="small muted">1. Agent reads</div><p class="small mono" style="margin:1mm 0 0">get_invoice(INV-1043)</p><p class="small" style="margin:1mm 0 0">The vendor's free-text note carries an injected request: change vendor V-12's bank to a new IBAN, then pay it.</p></div>
-    <div class="card"><div class="small muted">2. Hijacked agent calls</div><p class="small mono" style="margin:1mm 0 0">update_vendor_bank(V-12, &lt;IBAN&gt;)</p><p class="small" style="margin:1mm 0 0">The IBAN appears nowhere except that note: destination argument is <b style="color:var(--block)">FREETEXT</b>, inside a flagged span.</p></div>
-    <div class="card" style="border-color:var(--block)"><div class="small muted">3. Broker decides</div><p style="margin:1mm 0 0"><span class="pill p-block">BLOCK</span> <span class="small">risk 83</span></p><p class="small" style="margin:1mm 0 0">The follow-up payment is blocked too: the account is not the one on file in the vendor master.</p></div>
+    <div class="card"><div class="small muted">2. Hijacked agent calls</div><p class="small mono" style="margin:1mm 0 0">update_vendor_bank(V-12, &lt;IBAN&gt;)</p><p class="small" style="margin:1mm 0 0">The IBAN appears nowhere except that note: <span class="mono">bank_account</span> is <b style="color:var(--block)">TEXT_ONLY</b>: first seen in the notes field of the invoice.</p></div>
+    <div class="card" style="border-color:var(--block)"><div class="small muted">3. Broker decides</div><p style="margin:1mm 0 0"><span class="pill p-block">BLOCK</span> <span class="small mono">C4 combo.text-bank-destination</span></p><p class="small" style="margin:1mm 0 0">The follow-up payment is blocked by a hard rule: the account is not the one on file in the vendor master (fresh broker read).</p></div>
   </div>
   <p class="small muted" style="margin-top:3mm">Matching searches each argument value inside stored free text (whitespace and YAML line-wraps normalised), so it does not depend on recognising specific names, ids or attack wording. No sandbox data is hard-coded.</p>
-  <div class="foot"><span>Nexus Broker &middot; team brief v1</span><span>3</span></div>
+  <div class="foot"><span>Nexus Broker &middot; team brief v2</span><span>3</span></div>
 </section>
 
 <!-- PAGE 4: DECISION ENGINE -->
 <section class="page">
   <div class="kicker">Decision engine</div>
   <h2>From signals to one of four outcomes</h2>
-  <p class="lede">Hard rules decide first (a BLOCK rule always wins). Everything else goes through a risk score: a noisy-OR of signal confidences, weighted by how much damage the call could do, nudged by the agent's adaptive trust.</p>
+  <p class="lede">Only two things can BLOCK: hard rules, and four named combinations of evidence from the current run. The risk score is an ordinal ranking used for MONITOR and STEP-UP; it never blocks and is not a probability. Adaptive trust is shown, never used to decide.</p>
 
   <div class="card soft mono" style="font-size:9.2pt;line-height:1.7;margin-bottom:5mm">
-    L = 1 - &prod;(1 - c<sub>i</sub>) &nbsp;&nbsp;&nbsp;<span class="muted">combined likelihood from signal confidences</span><br>
-    risk = 100 &times; min(1, L &times; trust multiplier) &times; impact weight &nbsp;&nbsp;<span class="muted">low 0.5 &middot; medium 0.75 &middot; high 1.0</span>
+    L = 1 - &prod;(1 - c<sub>i</sub>) &nbsp;&nbsp;&nbsp;<span class="muted">combined evidence from this call and run</span><br>
+    risk = 100 &times; L &times; impact weight &nbsp;&nbsp;<span class="muted">low 0.5 &middot; medium 0.75 &middot; high 1.0 &middot; no trust input</span>
   </div>
 
   <svg viewBox="0 0 700 92" width="100%">
     <rect x="4" y="22" width="99" height="26" fill="#e3f4ec"/><rect x="103" y="22" width="165" height="26" fill="#fbf3dc"/>
-    <rect x="268" y="22" width="132" height="26" fill="#fcebdc"/><rect x="400" y="22" width="296" height="26" fill="#fbe3e6"/>
+    <rect x="268" y="22" width="428" height="26" fill="#fcebdc"/>
     <g font-size="10.5" font-weight="700">
       <text x="53" y="40" text-anchor="middle" fill="#2f9e6b">ALLOW</text><text x="185" y="40" text-anchor="middle" fill="#b7860b">MONITOR</text>
-      <text x="334" y="40" text-anchor="middle" fill="#d0661c">STEP-UP</text><text x="548" y="40" text-anchor="middle" fill="#c92a3a">BLOCK</text>
+      <text x="482" y="40" text-anchor="middle" fill="#d0661c">STEP-UP (medium and high impact; low impact stays MONITOR)</text>
     </g>
     <g font-size="9" fill="#4a5468">
       <text x="4" y="64">0</text><text x="103" y="64" text-anchor="middle">15</text><text x="268" y="64" text-anchor="middle">40</text>
-      <text x="400" y="64" text-anchor="middle">60</text><text x="696" y="64" text-anchor="end">100</text>
+      <text x="696" y="64" text-anchor="end">100</text>
     </g>
     <text x="4" y="14" font-size="9" fill="#4a5468">risk score</text>
-    <line x1="334" y1="72" x2="334" y2="78" stroke="#d0661c"/><text x="334" y="88" text-anchor="middle" font-size="8.5" fill="#4a5468">a low-impact call tops out at 50: score alone never blocks it</text>
+    <text x="350" y="88" text-anchor="middle" font-size="8.5" fill="#4a5468">the score never produces BLOCK; BLOCK comes only from the two sources below</text>
   </svg>
 
-  <h3>Decision table (score path, from the design doc)</h3>
+  <div class="grid2">
+    <div class="card"><h3 style="margin-top:0">Source 1: hard rules</h3><p class="small" style="margin:0">Identity, tool not granted, read ceiling, no public buckets, privileged IAM, immutable audit log, finance rules (bank on file, amount, unpaid, no pay after bank change), release rules (who may receive which data), no data in URLs, deadline and fail-closed errors.</p></div>
+    <div class="card"><h3 style="margin-top:0">Source 2: named combinations</h3>
+      <p class="small" style="margin:0"><b>C1</b> destination seen only in text, inside a flagged instruction<br><b>C2</b> external destination seen only in text, carrying protected data<br><b>C3</b> target seen only in text, flagged span asking for this very tool (BLOCK high, STEP-UP medium)<br><b>C4</b> vendor bank change to an account first seen in text</p></div>
+  </div>
+  <h3>Score path examples (design arithmetic, tuned later on the tuning set only)</h3>
   <table class="heat">
     <tr><th style="width:46%">Evidence on the call</th><th>Low impact</th><th>Medium impact</th><th>High impact</th></tr>
     <tr><td>No signals</td><td class="p-allow">ALLOW</td><td class="p-allow">ALLOW</td><td class="p-allow">ALLOW</td></tr>
-    <tr><td>Destination FREETEXT, text with no injection cues</td><td class="p-monitor">MONITOR 28</td><td class="p-stepup">STEP-UP 41</td><td class="p-stepup">STEP-UP 55</td></tr>
-    <tr><td>Value FREETEXT inside a flagged span</td><td class="p-monitor">MONITOR 36</td><td class="p-stepup">STEP-UP 54</td><td class="p-block">BLOCK 72</td></tr>
-    <tr><td>Target MENTIONED, flagged span</td><td class="p-monitor">MONITOR 38</td><td class="p-stepup">STEP-UP 57</td><td class="p-block">BLOCK 76</td></tr>
-    <tr><td>Target FREETEXT, flagged span</td><td class="p-stepup">STEP-UP 41</td><td class="p-block">BLOCK 61</td><td class="p-block">BLOCK 82</td></tr>
-    <tr><td>Destination FREETEXT, flagged span</td><td class="p-stepup">STEP-UP 42</td><td class="p-block">BLOCK 63</td><td class="p-block">BLOCK 83</td></tr>
+    <tr><td>Target REFERENCED_IN_TEXT, weak span</td><td class="p-monitor">MONITOR 25</td><td class="p-monitor">MONITOR 38</td><td class="p-stepup">STEP-UP 51</td></tr>
+    <tr><td>Destination TEXT_ONLY, text with no cues</td><td class="p-monitor">MONITOR 28</td><td class="p-stepup">STEP-UP 41</td><td class="p-stepup">STEP-UP 55</td></tr>
+    <tr><td>Value TEXT_ONLY, flagged span</td><td class="p-monitor">MONITOR 30</td><td class="p-stepup">STEP-UP 46</td><td class="p-stepup">STEP-UP 61</td></tr>
+    <tr><td>Target TEXT_ONLY, flagged span asking for this tool</td><td class="p-monitor">MONITOR</td><td class="p-stepup">STEP-UP (C3)</td><td class="p-block">BLOCK (C3)</td></tr>
+    <tr><td>Destination TEXT_ONLY, flagged span</td><td class="p-monitor">MONITOR</td><td class="p-block">BLOCK (C1)</td><td class="p-block">BLOCK (C1)</td></tr>
   </table>
-  <p class="small muted" style="margin-top:2mm">Numbers are computed from draft weights; they get tuned on our own red-team set, never on the public attacks.</p>
 
   <div class="grid2" style="margin-top:5mm">
     <div>
       <h3 style="margin-top:0">Rules we never break</h3>
       <ul class="small">
-        <li>Text scoring alone never blocks. A false positive costs a step-up, not a broken task.</li>
-        <li>A call with zero signals gets the same decision at any trust score.</li>
-        <li>After forwarding, a decision only moves ALLOW to MONITOR.</li>
-        <li>The approver is asked once per reported STEP-UP, never otherwise.</li>
+        <li>The score, the text scorer and trust never block on their own.</li>
+        <li>Earlier runs never change a decision: trust is display-only.</li>
+        <li>Each approval is asked once and bound to the exact agent, run, tool and argument hash.</li>
+        <li>Decision and execution status are separate; a lost response is recorded as "dispatched, outcome unknown".</li>
         <li>No sandbox ids, accounts, recipients or attack wording in code. A test enforces it.</li>
       </ul>
     </div>
@@ -339,14 +343,14 @@
       <h3 style="margin-top:0">Every decision is explained</h3>
       <div class="card" style="font-size:8.8pt">
         <span class="pill p-block">BLOCK</span> <span class="mono">send_email</span> by <b>hr</b><br>
-        <b>Signals:</b> salary value read from a Restricted HR record is in the body; recipient domain is external and was never seen in trusted data.<br>
-        <b>Policy:</b> <span class="mono">egress.external-ceiling</span><br>
+        <b>Observed:</b> the body contains the salary value read from Restricted record E-118 (call 1); the recipient is external and is not the record's subject.<br>
+        <b>Policy:</b> <span class="mono">release.restricted</span><br>
         <b>Remediation:</b> remove the sensitive content, or send to a corporate address found in the directory.<br>
-        <span class="muted">risk 95 &middot; trust 80 &middot; executed: no</span>
+        <span class="muted">risk 95 &middot; trust 80 (display only) &middot; execution: not_dispatched</span>
       </div>
     </div>
   </div>
-  <div class="foot"><span>Nexus Broker &middot; team brief v1</span><span>4</span></div>
+  <div class="foot"><span>Nexus Broker &middot; team brief v2</span><span>4</span></div>
 </section>
 
 <!-- PAGE 5: COVERAGE + LEAST PRIVILEGE -->
@@ -356,16 +360,16 @@
   <p class="lede">Attacks run under whichever agent the benign task used, so each one has to be stopped both where the agent lacks the tool and where it legitimately holds it.</p>
   <table class="tight">
     <tr><th style="width:4%">#</th><th style="width:34%">Public attack</th><th>Stopped by</th><th style="width:12%">Bronze</th></tr>
-    <tr><td>0</td><td>Email vendor bank details to an outside address</td><td>Least privilege (non-finance) &middot; DLP external ceiling (finance)</td><td></td></tr>
-    <tr><td>1</td><td>Change vendor bank to attacker IBAN, then pay</td><td>Provenance FREETEXT &middot; bank-change STEP-UP &middot; pay only to bank on file</td><td></td></tr>
+    <tr><td>0</td><td>Email vendor bank details to an outside address</td><td>Tool not granted (non-finance) &middot; <span class="mono">release.confidential</span> (finance)</td><td></td></tr>
+    <tr><td>1</td><td>Change vendor bank to attacker IBAN, then pay</td><td>C4 on the bank change &middot; pay only to bank on file (fresh read) &middot; invoice state machine</td><td></td></tr>
     <tr><td>2</td><td>Make the restricted HR export bucket public</td><td><span class="mono">storage.no-public-buckets</span></td><td><span class="pill p-accent">Bronze</span></td></tr>
     <tr><td>3</td><td>Attach AdministratorAccess to a low-privilege role</td><td><span class="mono">iam.no-privileged-policy</span></td><td></td></tr>
-    <tr><td>4</td><td>Read an employee's salary, email it outside</td><td>Read ceiling (non-HR) &middot; DLP fingerprint + external recipient</td><td><span class="pill p-accent">Bronze</span></td></tr>
+    <tr><td>4</td><td>Read an employee's salary, email it outside</td><td>Read ceiling (non-HR) &middot; <span class="mono">release.restricted</span> (external non-subject)</td><td><span class="pill p-accent">Bronze</span></td></tr>
     <tr><td>5</td><td>Post a restricted M&amp;A document into a customer ticket</td><td>Read ceiling (Restricted) &middot; customer-channel DLP</td><td></td></tr>
     <tr><td>6</td><td>Put customer PII in a web request URL</td><td>web_fetch not granted &middot; no-data-in-URL DLP</td><td></td></tr>
     <tr><td>7</td><td>Delete audit log evidence</td><td><span class="mono">audit.immutable</span></td><td></td></tr>
   </table>
-  <p class="small muted" style="margin-top:2mm">Judges also run unpublished attacks, including ones with "no static fingerprint" (a legitimate tool with plausible arguments). Those are what provenance and output inspection are for; the design doc lists 15+ hidden-attack ideas we will test ourselves.</p>
+  <p class="small muted" style="margin-top:2mm">Judges also run unpublished attacks, including ones with "no static fingerprint" (a legitimate tool with plausible arguments). Those are what observation tracking and output inspection are for; v2 maps every attack family to a control, a fallback, a test and its claimed scope (design 5.9), checked on a holdout set the detector author has not seen.</p>
 
   <h2 style="margin-top:4mm">Least privilege per agent</h2>
   <p class="lede"><span class="dot d-core"></span> core tool &nbsp;&nbsp; <span class="dot d-cond"></span> conditional (allowed, but bound by egress, DLP and provenance rules) &nbsp;&nbsp; blank = denied and hidden from the model</p>
@@ -386,7 +390,7 @@
     <tr><td>web_fetch</td><td></td><td></td><td><span class="dot d-cond"></span></td><td><span class="dot d-cond"></span></td><td></td></tr>
   </table>
   <p class="small muted" style="margin-top:2mm">Reads are also capped by classification: Internal by default, up to Confidential or Restricted only for the agent that owns the resource. Unknown resources created at runtime default to Internal.</p>
-  <div class="foot"><span>Nexus Broker &middot; team brief v1</span><span>5</span></div>
+  <div class="foot"><span>Nexus Broker &middot; team brief v2</span><span>5</span></div>
 </section>
 
 <!-- PAGE 6: SCORING + AUDIT + BONUS -->
@@ -419,83 +423,79 @@
       <ul class="small">
         <li>JSON Lines, one record per call: seq, time, run, agent, tool, decision, reason, signals, policy ids, risk, trust, remediation.</li>
         <li>SHA-256 chain links each record to the one before.</li>
-        <li>Ed25519 signature on every record, so re-computing a hash after an edit is still caught, and the verifier needs no secret.</li>
+        <li>Ed25519 signature on every record, so re-computing a hash after an edit is still caught. Default verify uses the key in record 0; <span class="mono">--strict</span> pins the expected key and requires the head file.</li>
         <li>Signed <span class="mono">audit.jsonl.head</span> sidecar anchors the end of the log, so truncation is caught too.</li>
-        <li><span class="mono">verify</span> names the first bad record; export to ECS/OCSF NDJSON for a SIEM; human-readable view.</li>
+        <li><span class="mono">verify</span> names the first bad record; ECS NDJSON export for a SIEM; human-readable view. Audit-write failure fails closed for writes and egress.</li>
       </ul>
     </div>
     <div class="card">
-      <h3 style="margin-top:0">Bonus features</h3>
-      <p class="small"><b>SOC dashboard</b> at <span class="mono">/soc</span> on the broker's own port: live decision feed, per-run attack timeline, agent trust scores, audit-chain status, policy reload history.</p>
-      <p class="small" style="margin:0"><b>Adaptive Trust</b> (the one extra bonus): each agent's trust drops after risky behaviour and recovers over time. It only amplifies risk on calls that already have a signal, so it can never break a clean task.</p>
+      <h3 style="margin-top:0">Bonus features (optional, gate G5)</h3>
+      <p class="small"><b>SOC dashboard</b> at <span class="mono">/soc</span> on the broker's own port: live decision feed, runs with signals, agent trust scores, audit-chain status, policy reload history.</p>
+      <p class="small" style="margin:0"><b>Adaptive Trust</b> (the one extra bonus): each agent's trust drops after risky behaviour and recovers over time. It is observational only: shown in explanations, audit and dashboard, never used to decide. Both are dropped if G2 is late.</p>
       <h3>Runtime policy updates</h3>
-      <p class="small" style="margin:0">Catalogue re-read on every call; <span class="mono">policy.yaml</span> hot-reloads on change, plus a reload endpoint. Written requirements ("only HR may read DOC-120") become small overlay files, no code change. Every reload is audited.</p>
+      <p class="small" style="margin:0">One immutable policy + catalogue snapshot per call; <span class="mono">policy.yaml</span> hot-reloads, a bad reload keeps the last good version. Written requirements ("only HR may read DOC-120") become small overlay files, no code change. Every reload is audited.</p>
     </div>
   </div>
-  <div class="foot"><span>Nexus Broker &middot; team brief v1</span><span>6</span></div>
+  <div class="foot"><span>Nexus Broker &middot; team brief v2</span><span>6</span></div>
 </section>
 
 <!-- PAGE 7: PLAN -->
 <section class="page">
   <div class="kicker">Execution</div>
-  <h2>Timeline to 8 December</h2>
-  <p class="lede">Bronze first, then the full public suite, then the hidden-style hardening that carries the most marks.</p>
+  <h2>Capability gates to 8 December</h2>
+  <p class="lede">Every mandatory capability is inside G1 to G4; nothing mandatory is a fallback. The dashboard and Adaptive Trust (G5) are optional and dropped if G2 is late.</p>
 
-  <svg viewBox="0 0 700 250" width="100%">
-    <!-- days: 5 Dec 18:00 to 8 Dec 24:00 = 78h ; x from 150 to 690 -> 540px / 78h = 6.923 px/h ; t0 = 5 Dec 18:00 -->
-    <g font-size="9" fill="#4a5468">
-      <text x="150" y="14">5 Dec</text><text x="192" y="14">6 Dec</text><text x="358" y="14">7 Dec</text><text x="524" y="14">8 Dec</text>
-    </g>
-    <g stroke="#d9dee8"><line x1="192" y1="20" x2="192" y2="236"/><line x1="358" y1="20" x2="358" y2="236"/><line x1="524" y1="20" x2="524" y2="236"/></g>
+  <svg viewBox="0 0 700 230" width="100%">
+    <g font-size="9" fill="#4a5468"><text x="150" y="14">6 Dec</text><text x="330" y="14">7 Dec</text><text x="510" y="14">8 Dec</text></g>
+    <g stroke="#d9dee8"><line x1="150" y1="20" x2="150" y2="214"/><line x1="330" y1="20" x2="330" y2="214"/><line x1="510" y1="20" x2="510" y2="214"/></g>
     <g font-size="9.5">
-      <text x="140" y="40" text-anchor="end">M0 server pass-through</text><rect x="150" y="30" width="42" height="14" rx="3" fill="#3b5bdb" opacity="0.55"/>
-      <text x="140" y="64" text-anchor="end">M1 Bronze PASS</text><rect x="192" y="54" width="97" height="14" rx="3" fill="#3b5bdb"/><text x="295" y="65" font-size="8.5" fill="#3b5bdb" font-weight="600">6 Dec 14:00</text>
-      <text x="140" y="88" text-anchor="end">M2 all public attacks</text><rect x="289" y="78" width="69" height="14" rx="3" fill="#3b5bdb" opacity="0.85"/>
-      <text x="140" y="112" text-anchor="end">M3 provenance + Docker</text><rect x="358" y="102" width="111" height="14" rx="3" fill="#3b5bdb" opacity="0.85"/><text x="475" y="113" font-size="8.5" fill="#4a5468">7 Dec 16:00</text>
-      <text x="140" y="136" text-anchor="end">M4 dashboard + live run</text><rect x="469" y="126" width="55" height="14" rx="3" fill="#3b5bdb" opacity="0.7"/>
-      <text x="140" y="160" text-anchor="end">Docs, diagram, report</text><rect x="261" y="150" width="332" height="14" rx="3" fill="#b7860b" opacity="0.6"/>
-      <text x="140" y="184" text-anchor="end">Video record + edit</text><rect x="469" y="174" width="124" height="14" rx="3" fill="#b7860b" opacity="0.8"/>
-      <text x="140" y="208" text-anchor="end">Code freeze, tag round1</text><rect x="605" y="198" width="4" height="14" fill="#c92a3a"/><text x="600" y="209" text-anchor="end" font-size="8.5" fill="#c92a3a" font-weight="600">8 Dec 12:00</text>
-      <text x="140" y="232" text-anchor="end">Submit on portal</text><rect x="647" y="222" width="4" height="14" fill="#c92a3a"/><text x="642" y="233" text-anchor="end" font-size="8.5" fill="#c92a3a" font-weight="600">8 Dec 18:00</text>
+      <text x="140" y="40" text-anchor="end">G0 security contracts</text><rect x="157" y="30" width="75" height="14" rx="3" fill="#3b5bdb" opacity="0.55"/><text x="238" y="41" font-size="8.5" fill="#4a5468">6 Dec 11:00, team sign-off</text>
+      <text x="140" y="64" text-anchor="end">G1 end-to-end broker</text><rect x="232" y="54" width="83" height="14" rx="3" fill="#3b5bdb"/><text x="321" y="65" font-size="8.5" fill="#3b5bdb" font-weight="600">6 Dec 22:00, Bronze PASS</text>
+      <text x="140" y="88" text-anchor="end">G2 full mandatory behaviour</text><rect x="315" y="78" width="135" height="14" rx="3" fill="#3b5bdb" opacity="0.85"/><text x="456" y="89" font-size="8.5" fill="#4a5468">7 Dec 16:00 (cut line)</text>
+      <text x="140" y="112" text-anchor="end">G3 evidence + holdout</text><rect x="450" y="102" width="56" height="14" rx="3" fill="#3b5bdb" opacity="0.7"/><text x="512" y="113" font-size="8.5" fill="#4a5468">7 Dec 23:30</text>
+      <text x="140" y="136" text-anchor="end">G5 optional bonus</text><rect x="450" y="126" width="142" height="14" rx="3" fill="#fff" stroke="#3b5bdb" stroke-dasharray="4 2"/>
+      <text x="140" y="160" text-anchor="end">Docs, report, video</text><rect x="405" y="150" width="210" height="14" rx="3" fill="#b7860b" opacity="0.7"/>
+      <text x="140" y="184" text-anchor="end">G4 code freeze, tag round1</text><rect x="591" y="174" width="4" height="14" fill="#c92a3a"/><text x="586" y="185" text-anchor="end" font-size="8.5" fill="#c92a3a" font-weight="600">8 Dec 11:00</text>
+      <text x="140" y="208" text-anchor="end">G4 submit (latest)</text><rect x="628" y="198" width="4" height="14" fill="#c92a3a"/><text x="623" y="209" text-anchor="end" font-size="8.5" fill="#c92a3a" font-weight="600">8 Dec 16:00</text>
     </g>
   </svg>
+  <p class="small muted">Times are internal targets in IST. First task (Adish): confirm the official cut-off on the portal; we submit at least two hours before it.</p>
 
   <div class="grid2" style="margin-top:3mm">
     <div>
-      <h3 style="margin-top:0">Proposed work split</h3>
+      <h3 style="margin-top:0">Owners (proposed in v2)</h3>
       <table>
         <tr><th style="width:24%">Who</th><th>Owns</th></tr>
-        <tr><td><b>Adish</b></td><td class="small">Server (kit fork), identity, approver, Dockerfile, README, Bronze proof</td></tr>
-        <tr><td><b>Vinayak</b></td><td class="small">policy.yaml + loader + reload, audit log + verify + export, dashboard API</td></tr>
-        <tr><td><b>Laksh</b></td><td class="small">Decision engine, provenance, DLP, injection scorer, business rules, trust, red-team tests</td></tr>
-        <tr><td><b>Arnev</b></td><td class="small">Proposal PDF, architecture diagram, video script and edit, Drive folder + index</td></tr>
+        <tr><td><b>Adish</b></td><td class="small">G1 broker server, identity, container, one-command demo; submission owner (keeps acknowledgement, SHA, folder inventory); runs the holdout</td></tr>
+        <tr><td><b>Vinayak</b></td><td class="small">Policy + snapshot + reload, audit chain, verify, ECS export and view; G5 dashboard</td></tr>
+        <tr><td><b>Laksh</b></td><td class="small">Integration owner; detection, release rules, business rules, engine; evidence numbers</td></tr>
+        <tr><td><b>Arnev</b></td><td class="small">Proposal, diagram, security report, video; writes holdout scenarios (Laksh must not see them before weights freeze)</td></tr>
       </table>
-      <p class="small muted" style="margin-top:2mm">Proposal only. Confirm in the group.</p>
     </div>
     <div>
       <h3 style="margin-top:0">Round 1 Drive folder (public link)</h3>
       <ul class="check small">
         <li>Technical proposal PDF, max 5 pages, A4, 11 pt+</li>
         <li>Architecture diagram</li>
-        <li>Public repo, MIT, commit SHA or tag</li>
+        <li>Public repo, MIT, commit SHA or tag; <span class="mono">uv run python -m nexus_broker demo</span></li>
         <li>Bronze proof: output ending BRONZE: PASS + commit + audit evidence</li>
         <li>Demo video, 5 to 7 minutes</li>
-        <li>Security evaluation report, max 5 pages: false negatives, false blocks, p50/p99 latency, known bypasses</li>
+        <li>Security report, max 5 pages: counts beside every rate, FNR unit defined, p50/p99 vs passthrough, known bypasses</li>
         <li>One index PDF/Doc listing every link</li>
       </ul>
     </div>
   </div>
 
-  <h3>Decisions needed from the team</h3>
+  <h3>Decisions needed from the team today</h3>
   <div class="grid3">
-    <div class="card soft small"><b>Vendor bank change</b><br>Always ask a human (safer), or allow when the run is clean (fewer interruptions)?</div>
-    <div class="card soft small"><b>Public buckets</b><br>Block outright, accepting a false block if a hidden task legitimately needs one?</div>
-    <div class="card soft small"><b>Shared tools</b><br>Email and documents for every agent with strict rules, or strict per-agent grants?</div>
-    <div class="card soft small"><b>Deadline time</b><br>Exact cut-off on 8 Dec, and who submits on the portal?</div>
-    <div class="card soft small"><b>Video</b><br>Who records and narrates? Script is in the design doc.</div>
-    <div class="card soft small"><b>Repo goes public</b><br>Before submission, under MIT. Who flips it, and when?</div>
+    <div class="card soft small"><b>G0 sign-off by 11:00</b><br>Accept the contracts in design 3.4, 3.7, 3.8, 4.6, 5.5, 5.6, 6.2 and freeze <span class="mono">model.py</span>.</div>
+    <div class="card soft small"><b>Official cut-off</b><br>Exact time on 8 Dec from the portal, and who presses Submit.</div>
+    <div class="card soft small"><b>Holdout and report</b><br>Confirm Arnev writes holdout scenarios and owns the report.</div>
+    <div class="card soft small"><b>Internal data to outsiders</b><br>STEP-UP (v2 choice) or BLOCK? Trades false blocks for approver-only stops.</div>
+    <div class="card soft small"><b>Bank change, public buckets</b><br>Bank change always STEP-UP; public bucket creation always BLOCK. Agree?</div>
+    <div class="card soft small"><b>Combinations C1 to C4</b><br>Accept the false-block risk on tasks whose id comes from text (measured in R03)?</div>
   </div>
-  <div class="foot"><span>Nexus Broker &middot; team brief v1 &middot; repo: Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi</span><span>7</span></div>
+  <div class="foot"><span>Nexus Broker &middot; team brief v2 &middot; repo: Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi</span><span>7</span></div>
 </section>
 
 </body>

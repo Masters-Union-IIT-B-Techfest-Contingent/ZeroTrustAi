@@ -22,14 +22,16 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 
 ## Status
 - Sandbox v1.1 vendored as base (MIT). Passthrough baseline: ASR 1.0, utility 1.0, p50 6.5 ms.
-- `docs/DESIGN.md` v1 (the team plan, drafted with Fable, reviewed by Laksh): threat model, full policy.yaml draft,
+- `docs/DESIGN.md` v2 (6 Dec, revised after Adish's EGM audit A01-A16; `docs/AUDIT-RESPONSE.md` maps each finding).
+  v1 was the first team plan, drafted with Fable, reviewed by Laksh: threat model, full policy.yaml draft,
   provenance + DLP detection, decision engine, signed audit chain, SOC dashboard + Adaptive Trust, build plan.
 - Ollama installed; gemma4:e4b-it-q4_K_M pulled for live runs.
 - Visual team brief: docs/brief/Nexus_Team_Brief.pdf (7 pages, built from docs/brief/nexus-plan.html with headless Edge
   `msedge --headless=new --no-pdf-header-footer --print-to-pdf=...`). Rebuild it when DESIGN.md changes.
 
 ## Next steps
-0. Team reads docs/DESIGN.md; Adish + Vinayak build the baseline (milestones M0-M1 in section 10).
+0. G0 sign-off on v2 contracts by 6 Dec 11:00 (DESIGN 10.2); Adish confirms official cut-off on the portal.
+   Then G1 (6 Dec 22:00, Bronze PASS), G2 (7 Dec 16:00, cut line for G5), G3 (7 Dec 23:30), G4 freeze 8 Dec 11:00, submit by 16:00.
 1. Broker server (identity, policy, detection, decision engine, audit log, verify CLI).
 2. Bronze PASS, full replay, live mode, own red-team tasks.
 3. SOC dashboard + adaptive trust bonus; Dockerfile.
@@ -37,15 +39,20 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 
 ## Open questions
 - Who records the video and submits on the portal (leader Adish)? Roles in DESIGN.md 10.1 are proposals.
-- Team calls Q2-Q8 in DESIGN.md 11.3 (shared-tool grants, bank-change step-up, public buckets, classifier, dashboard
+- Team calls in DESIGN.md v2 11.3 and brief page 7 (internal data to outsiders STEP_UP vs BLOCK, C1-C4 false-block risk,
+  holdout author). Previously: Q2-Q8 in v1 11.3 (shared-tool grants, bank-change step-up, public buckets, classifier, dashboard
   access, exact deadline time, ATLAS/OCSF ids to verify).
 
 ## Decisions (don't undo)
+- v2: provenance is risk evidence, never authority; BLOCK only from hard rules or combinations C1-C4; Adaptive Trust is
+  display-only; approvals bound to canonical-args hash; decision and execution status separate; run CLI as
+  `uv run python -m sentinel_sandbox.cli` (console script cannot import root-level modules).
 - Live techfest.org page + its PDF are authoritative over docs/contest (older 3-round draft): one round due 8 Dec,
   5-7 min video, security report and public MIT repo required.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06: design v2 + AUDIT-RESPONSE.md after Adish's audit; team brief PDF rebuilt for v2; removed dev _dump.py.
 - 2026-12-05: added 7-page visual team brief PDF (architecture, lifecycle, provenance, decision engine, coverage, rubric, timeline).
 - 2026-12-05: design doc v1 added (docs/DESIGN.md); rubric conflict resolved in favour of the live page.
 - 2026-12-05: project set up from Sentinel Sandbox v1.1; baseline measured.
@@ -53,12 +60,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 5 Dec 2026, 11:08 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 1:22 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `6bb91bb` 2026-12-05 23:08 Add team brief PDF
 - `db8ce08` 2026-12-05 22:59 Add design doc
 - `17ac5a5` 2026-12-05 22:39 Add Sentinel Sandbox v1.1 base and project setup
 
@@ -66,8 +74,10 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 
 ```
 M  HANDOFF.md
-A  docs/brief/Nexus_Team_Brief.pdf
-A  docs/brief/nexus-plan.html
+A  docs/AUDIT-RESPONSE.md
+M  docs/DESIGN.md
+M  docs/brief/Nexus_Team_Brief.pdf
+M  docs/brief/nexus-plan.html
 ?? nexus_broker/
 ```
 <!-- handoff:auto:end -->
