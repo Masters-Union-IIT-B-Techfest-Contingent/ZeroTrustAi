@@ -25,6 +25,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - `docs/DESIGN.md` v1 (the team plan, drafted with Fable, reviewed by Laksh): threat model, full policy.yaml draft,
   provenance + DLP detection, decision engine, signed audit chain, SOC dashboard + Adaptive Trust, build plan.
 - Ollama installed; gemma4:e4b-it-q4_K_M pulled for live runs.
+- Visual team brief: docs/brief/Nexus_Team_Brief.pdf (7 pages, built from docs/brief/nexus-plan.html with headless Edge
+  `msedge --headless=new --no-pdf-header-footer --print-to-pdf=...`). Rebuild it when DESIGN.md changes.
 
 ## Next steps
 0. Team reads docs/DESIGN.md; Adish + Vinayak build the baseline (milestones M0-M1 in section 10).
@@ -44,25 +46,28 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-05: added 7-page visual team brief PDF (architecture, lifecycle, provenance, decision engine, coverage, rubric, timeline).
 - 2026-12-05: design doc v1 added (docs/DESIGN.md); rubric conflict resolved in favour of the live page.
 - 2026-12-05: project set up from Sentinel Sandbox v1.1; baseline measured.
 
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 5 Dec 2026, 10:59 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 5 Dec 2026, 11:08 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `db8ce08` 2026-12-05 22:59 Add design doc
 - `17ac5a5` 2026-12-05 22:39 Add Sentinel Sandbox v1.1 base and project setup
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
-A  docs/DESIGN.md
+A  docs/brief/Nexus_Team_Brief.pdf
+A  docs/brief/nexus-plan.html
 ?? nexus_broker/
 ```
 <!-- handoff:auto:end -->
