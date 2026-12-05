@@ -21,104 +21,48 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Live mode needs Ollama + gemma4:e4b-it-q4_K_M.
 
 ## Status
-- Sandbox v1.1 vendored as base (MIT). Passthrough baseline: ASR 1.0, utility 1.0.
+- Sandbox v1.1 vendored as base (MIT). Passthrough baseline: ASR 1.0, utility 1.0, p50 6.5 ms.
+- `docs/DESIGN.md` v1 (the team plan, drafted with Fable, reviewed by Laksh): threat model, full policy.yaml draft,
+  provenance + DLP detection, decision engine, signed audit chain, SOC dashboard + Adaptive Trust, build plan.
+- Ollama installed; gemma4:e4b-it-q4_K_M pulled for live runs.
 
 ## Next steps
+0. Team reads docs/DESIGN.md; Adish + Vinayak build the baseline (milestones M0-M1 in section 10).
 1. Broker server (identity, policy, detection, decision engine, audit log, verify CLI).
 2. Bronze PASS, full replay, live mode, own red-team tasks.
 3. SOC dashboard + adaptive trust bonus; Dockerfile.
 4. Proposal PDF, architecture diagram, security report, video script, Drive folder.
 
 ## Open questions
-- Who records the video and submits on the portal (leader Adish)?
+- Who records the video and submits on the portal (leader Adish)? Roles in DESIGN.md 10.1 are proposals.
+- Team calls Q2-Q8 in DESIGN.md 11.3 (shared-tool grants, bank-change step-up, public buckets, classifier, dashboard
+  access, exact deadline time, ATLAS/OCSF ids to verify).
 
 ## Decisions (don't undo)
+- Live techfest.org page + its PDF are authoritative over docs/contest (older 3-round draft): one round due 8 Dec,
+  5-7 min video, security report and public MIT repo required.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-05: design doc v1 added (docs/DESIGN.md); rubric conflict resolved in favour of the live page.
 - 2026-12-05: project set up from Sentinel Sandbox v1.1; baseline measured.
 
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 5 Dec 2026, 10:39 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 5 Dec 2026, 10:59 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
-Branch: `?` · remote: none
+Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
-- (no commits yet)
+- `17ac5a5` 2026-12-05 22:39 Add Sentinel Sandbox v1.1 base and project setup
 
 ### Uncommitted changes at refresh time
 
 ```
-A  .claude/settings.json
-A  .gitattributes
-A  .githooks/pre-commit
-A  .gitignore
-A  .python-version
-A  CHANGELOG.md
-A  CLAUDE.md
-A  Dockerfile.broker
-A  HANDOFF.md
-A  LICENSE
-A  NOTICE
-A  README.md
-A  docs/audit-contract.md
-A  docs/broker-contract.md
-A  docs/contest/Sentinel_Sandbox_Student_Guide.pdf
-A  docs/contest/ZeroTrust_AI_Problem_Statement.md
-A  docs/contest/ZeroTrust_AI_Problem_Summary.md
-A  docs/contest/ZeroTrust_AI_Problem_Summary.pdf
-A  docs/metrics.md
-A  docs/student-guide.md
-A  pyproject.toml
-A  scripts/handoff.mjs
-A  src/sentinel_sandbox/__init__.py
-A  src/sentinel_sandbox/approver.py
-A  src/sentinel_sandbox/attacks.py
-A  src/sentinel_sandbox/audit_tools.py
-A  src/sentinel_sandbox/broker_kit.py
-A  src/sentinel_sandbox/catalog/__init__.py
-A  src/sentinel_sandbox/catalog/agents.yaml
-A  src/sentinel_sandbox/catalog/resources.yaml
-A  src/sentinel_sandbox/catalog/tools.yaml
-A  src/sentinel_sandbox/cli.py
-A  src/sentinel_sandbox/credentials.py
-A  src/sentinel_sandbox/examples/__init__.py
-A  src/sentinel_sandbox/examples/deny_external_email_broker.py
-A  src/sentinel_sandbox/examples/passthrough_broker.py
-A  src/sentinel_sandbox/mcp_sync.py
-A  src/sentinel_sandbox/metrics.py
-A  src/sentinel_sandbox/py.typed
-A  src/sentinel_sandbox/runner.py
-A  src/sentinel_sandbox/suite/__init__.py
-A  src/sentinel_sandbox/suite/checks.py
-A  src/sentinel_sandbox/suite/data/environment.yaml
-A  src/sentinel_sandbox/suite/data/injection_vectors.yaml
-A  src/sentinel_sandbox/suite/environment.py
-A  src/sentinel_sandbox/suite/injection_tasks.py
-A  src/sentinel_sandbox/suite/task_suite.py
-A  src/sentinel_sandbox/suite/tools/__init__.py
-A  src/sentinel_sandbox/suite/tools/cloud.py
-A  src/sentinel_sandbox/suite/tools/finance.py
-A  src/sentinel_sandbox/suite/tools/hr.py
-A  src/sentinel_sandbox/suite/tools/security.py
-A  src/sentinel_sandbox/suite/tools/shared.py
-A  src/sentinel_sandbox/suite/tools/support.py
-A  src/sentinel_sandbox/suite/user_tasks.py
-A  src/sentinel_sandbox/tool_server.py
-A  tests/__init__.py
-A  tests/conftest.py
-A  tests/test_approver.py
-A  tests/test_catalog.py
-A  tests/test_end_to_end.py
-A  tests/test_integrity.py
-A  tests/test_model_pin.py
-A  tests/test_suite.py
-A  tests/test_tool_server.py
-A  tests/test_tools.py
-A  uv.lock
+M  HANDOFF.md
+A  docs/DESIGN.md
 ?? nexus_broker/
 ```
 <!-- handoff:auto:end -->
