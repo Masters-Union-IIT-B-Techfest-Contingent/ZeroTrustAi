@@ -104,6 +104,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (23:27): live.py waits for Ollama before each check (42089f8).
 - 2026-12-06 (23:25): ATLAS ids checked (docs/report/ATLAS_CHECK.md).
 - 2026-12-06 (23:22): holdout checkpoint 2: ASR 0 on all 10 templates, FB 0; Ollama crashed 23:04-23:21 (25 live runs failed).
 - 2026-12-06 (23:20): split-value window committed f2a34a4 (regression 7 clean); bounds tests 78ad427; holdout checkpoint 2 running.
@@ -143,6 +144,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `42089f8` 2026-12-06 23:23 Wait for Ollama before each live check
 - `53bb818` 2026-12-06 23:23 Check ATLAS technique ids
 - `b9845db` 2026-12-06 23:22 Record holdout checkpoint 2 and live outage
 - `78ad427` 2026-12-06 23:17 Add bounds tests for run state, large outputs and decode bombs
@@ -157,11 +159,10 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `be3a247` 2026-12-06 22:30 Add red-team templates and attacks, internal holdout, regression and live scripts, no-hardcoding test
 - `99fbd03` 2026-12-06 22:10 Check broker container offline and start overnight log
 - `cbcb3aa` 2026-12-06 21:55 Record live smoke result in handoff
-- `5d7b2d8` 2026-12-06 21:51 Update handoff and lint fixes
 
 ### Uncommitted changes at refresh time
 
 ```
-M  scripts/live.py
+M  HANDOFF.md
 ```
 <!-- handoff:auto:end -->
