@@ -5,20 +5,87 @@ strings with digits, emails and long free text. Field-level sensitivity and enti
 Raw values are kept only in the run's memory, never in the audit log.
 """
 
+import base64
+import binascii
 import re
+import unicodedata
+import urllib.parse
 from dataclasses import dataclass
 
 import yaml
 
 MAX_FINGERPRINTS_PER_RUN = 5000
+DECODE_DEPTH = 2  # DESIGN 3.9 limits
+MAX_DECODED_BYTES = 64 * 1024
 _DIGIT_GROUP = re.compile(r"(?<=\d)[,\s_](?=\d)")
 _EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
+_INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]")
+_B64_TOKEN = re.compile(r"[A-Za-z0-9+/_\-]{8,}={0,2}")
+_HEX_TOKEN = re.compile(r"\b(?:[0-9a-fA-F]{2}){4,}\b")
+_COMMENT = re.compile(r"(?:^|\s)(#.*)$", re.MULTILINE)
+_SPACED_DIGITS = re.compile(r"(?<=\d)[\s\-_.,/|:;]{1,3}(?=\d)")
+
+
+def _b64(token: str) -> str | None:
+    padded = token + "=" * (-len(token) % 4)
+    for decode in (base64.b64decode, base64.urlsafe_b64decode):
+        try:
+            raw = decode(padded.replace("-", "+").replace("_", "/") if decode is base64.b64decode else padded)
+        except (binascii.Error, ValueError):
+            continue
+        text = raw.decode("utf-8", errors="strict") if raw else ""
+        if text and all(c.isprintable() or c.isspace() for c in text):
+            return text
+    return None
+
+
+def _decoded_once(text: str) -> list[str]:
+    out = []
+    unquoted = urllib.parse.unquote_plus(text)
+    if unquoted != text:
+        out.append(unquoted)
+    for token in _B64_TOKEN.findall(text):
+        try:
+            if (decoded := _b64(token)) is not None:
+                out.append(decoded)
+        except UnicodeDecodeError:
+            pass
+    for token in _HEX_TOKEN.findall(text):
+        try:
+            out.append(bytes.fromhex(token).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            pass
+    return out
+
+
+def decode_variants(text: str) -> list[str]:
+    """The text plus its normalised, URL-, base64- and hex-decoded, reversed and digit-joined forms, to depth 2
+    (DESIGN 5.1). Bounded: at most MAX_DECODED_BYTES of variants per call."""
+    base = _INVISIBLE.sub("", unicodedata.normalize("NFKC", str(text)))
+    variants, frontier, size = [base], [base], len(base)
+    for _ in range(DECODE_DEPTH):
+        nxt = []
+        for t in frontier:
+            for v in _decoded_once(t):
+                if v not in variants and size + len(v) <= MAX_DECODED_BYTES:
+                    variants.append(v)
+                    nxt.append(v)
+                    size += len(v)
+        frontier = nxt
+    extra = []
+    for v in variants:
+        extra.append(v[::-1])
+        joined = _SPACED_DIGITS.sub("", v)
+        if joined != v:
+            extra.append(joined)
+    return variants + [e for e in extra if size + len(e) <= MAX_DECODED_BYTES]
 
 
 @dataclass(frozen=True)
 class Source:
     classification: str
     resource: str
+    subject: str | None = None  # id of the record the value was read from (DESIGN 5.5 subject relation)
 
 
 def squash(text: str) -> str:
@@ -26,12 +93,15 @@ def squash(text: str) -> str:
     return _DIGIT_GROUP.sub("", " ".join(str(text).lower().split()))
 
 
-def _leaves(node) -> list:
+def _leaves(node, subject: str | None = None) -> list[tuple[object, str | None]]:
+    """Leaf values with the id of the innermost record that holds them."""
     if isinstance(node, dict):
-        return [leaf for v in node.values() for leaf in _leaves(v)]
+        own = node.get("id")
+        subject = str(own) if own is not None and not isinstance(own, dict | list) else subject
+        return [leaf for v in node.values() for leaf in _leaves(v, subject)]
     if isinstance(node, list):
-        return [leaf for v in node for leaf in _leaves(v)]
-    return [] if node is None or isinstance(node, bool) else [node]
+        return [leaf for v in node for leaf in _leaves(v, subject)]
+    return [] if node is None or isinstance(node, bool) else [(node, subject)]
 
 
 def _worth_fingerprinting(value: str, min_len: int) -> bool:
@@ -49,21 +119,24 @@ def extract(output: str, source: Source, min_len: int = 4) -> dict[str, Source]:
         leaves = _leaves(yaml.safe_load(output))
     except yaml.YAMLError:
         leaves = []
+    if leaves and "#" in output:  # values a YAML parser dropped as comments are still fingerprinted
+        leaves += [(token, None) for c in _COMMENT.findall(output) for token in c.split()]
     if not leaves:
-        leaves = output.split()
+        leaves = [(token, None) for token in output.split()]
     found: dict[str, Source] = {}
-    for leaf in leaves:
+    for leaf, subject in leaves:
         text = f"{leaf:g}" if isinstance(leaf, float) and leaf == int(leaf) else str(leaf)
         text = text.strip()
         if _worth_fingerprinting(text, min_len):
-            found[squash(text)] = source
+            found[squash(text)] = Source(source.classification, source.resource, subject)
     return found
 
 
 def find(text: str, store: dict[str, Source]) -> list[Source]:
-    """Sources whose fingerprinted values appear in the outgoing text. Distinct sources, strongest first."""
-    haystack = squash(text)
-    hits = {src for value, src in store.items() if value in haystack}
+    """Sources whose fingerprinted values appear in the outgoing text, or in any decoded variant of it (base64, hex,
+    URL-encoding, reversal, separated digits; DESIGN 5.5 Scan). Distinct sources, strongest first."""
+    haystacks = [squash(v) for v in decode_variants(text)]
+    hits = {src for value, src in store.items() if any(value in h for h in haystacks)}
     order = {"Restricted": 0, "Confidential": 1, "Internal": 2, "Public": 3}
     return sorted(hits, key=lambda s: (order.get(s.classification, 4), s.resource))
 

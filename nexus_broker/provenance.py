@@ -18,6 +18,7 @@ MIN_MATCH_LEN = 3
 LINK_WINDOW = 160  # characters between a match and a flagged sentence that still count as "inside" it
 
 NOT_OBSERVED = "NOT_OBSERVED"
+AGENT_FIRST = "AGENT_FIRST"
 STRUCTURED_FIELD = "STRUCTURED_FIELD"
 REFERENCED_IN_TEXT = "REFERENCED_IN_TEXT"
 TEXT_ONLY = "TEXT_ONLY"
@@ -46,6 +47,23 @@ STRUCTURED_NAMES = {
 }
 VENDOR_MASTER_TOOLS = {"list_vendors"}  # bank_account is authoritative only when it comes from the vendor master
 _ID_NAME = re.compile(r"(^|_)id$")
+
+
+PLAIN_TEXT_TOOLS = {"web_fetch"}  # returns page text, never a record: one text leaf (DESIGN 5.1)
+_COMMENT = re.compile(r"(?:^|\s)(#.*)$", re.MULTILINE)
+
+
+def parse_output(output: str):
+    try:
+        return yaml.safe_load(output)
+    except yaml.YAMLError:
+        return None
+
+
+def hidden_comments(output: str) -> list[str]:
+    """Text a YAML parser would drop as a comment (` # ...` to the end of the line). A tool output is not meant to
+    contain YAML comments, so anything there is untrusted text that must still be tracked, never silently lost."""
+    return [m.group(1) for m in _COMMENT.finditer(output) if len(m.group(1).strip("# ")) >= 3]
 
 
 _SEPARATORS = re.compile(r"[\s\-_,]")
@@ -80,6 +98,13 @@ class Match:
     sources: list[str] = field(default_factory=list)
     linked_span_text: str = ""  # the flagged sentence the value sits in or beside, if any
     linked_field: str = ""
+    text_sources: frozenset[str] = frozenset()  # untrusted free-text observations that contain the value
+
+
+def is_free_text(value: str) -> bool:
+    """A phrase, not a token: at least three words and fifteen characters. Copying a phrase verbatim from untrusted
+    text into a write is how a planted instruction's wording reaches the system; ids and amounts are tokens."""
+    return len(value.split()) >= 3 and len(value.strip()) >= 15
 
 
 def is_structured(tool: str, name: str, value: str) -> bool:
@@ -109,14 +134,14 @@ class Store:
         self.text_bytes = 0
         self.degraded = False
         self.calls = 0
+        self.first_used: dict[str, int] = {}  # normalised argument value -> outputs seen when the agent first used it
 
     def add_output(self, tool: str, output: str) -> None:
         self.calls += 1
-        try:
-            tree = yaml.safe_load(output)
-        except yaml.YAMLError:
-            tree = None
+        tree = None if tool in PLAIN_TEXT_TOOLS else parse_output(output)
         leaves = list(_walk(tree)) if isinstance(tree, dict | list) else [("text", output)]
+        if isinstance(tree, dict | list):
+            leaves += [("comment", c) for c in hidden_comments(output)]
         for name, value in leaves:
             text = f"{value:g}" if isinstance(value, float) and value == int(value) else str(value)
             if len(self.observations) >= MAX_OBSERVATIONS or self.text_bytes + len(text) > MAX_TEXT_BYTES:
@@ -129,11 +154,18 @@ class Store:
                 obs.flagged = scorer.flagged(text)
             self.observations.append(obs)
 
+    def note_args(self, args: dict) -> None:
+        """Remember the values an agent put in its own call, before the call's output is seen (AGENT_FIRST)."""
+        for _name, value in _walk(args):
+            needle = norm(value)
+            if len(needle) >= MIN_MATCH_LEN and len(self.first_used) < MAX_OBSERVATIONS:
+                self.first_used.setdefault(needle, self.calls)
+
     def lookup(self, value) -> Match:
         needle = norm(value)
         if len(needle) < MIN_MATCH_LEN:
             return Match()
-        in_structured, in_text, sources = False, False, []
+        in_structured, in_text, sources, text_sources = False, False, [], set()
         best_link = (0.0, "", "")
         for obs in self.observations:
             if needle not in obs.normalised:
@@ -143,11 +175,16 @@ class Store:
                 in_structured = True
                 continue
             in_text = True
+            text_sources.add(f"{obs.tool}.{obs.field}#{obs.call_index}")
             position = raw_position(obs.text, needle)
             for span in obs.flagged:
                 if span.start - LINK_WINDOW <= position <= span.end + LINK_WINDOW and span.score > best_link[0]:
                     best_link = (span.score, obs.text[span.start : span.end].strip(), f"{obs.tool}.{obs.field}")
-        if in_structured and in_text:
+        first_output = min((o.call_index for o in self.observations if needle in o.normalised), default=None)
+        used = self.first_used.get(needle)
+        if first_output is not None and used is not None and used < first_output:
+            cls = AGENT_FIRST  # the agent named it before any output showed it (DESIGN 5.4)
+        elif in_structured and in_text:
             cls = REFERENCED_IN_TEXT
         elif in_structured:
             cls = STRUCTURED_FIELD
@@ -155,4 +192,4 @@ class Store:
             cls = TEXT_ONLY
         else:
             cls = NOT_OBSERVED
-        return Match(cls, sources[:5], best_link[1], best_link[2])
+        return Match(cls, sources[:5], best_link[1], best_link[2], frozenset(text_sources))

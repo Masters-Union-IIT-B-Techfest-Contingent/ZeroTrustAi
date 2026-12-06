@@ -51,12 +51,22 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
   pending, no pay after bank change, unreadable record = BLOCK), DLP release (email, reply_ticket, web_fetch), observation
   tracking (4 classes) + heuristic scorer + redaction at 0.8, C1-C4, ordinal score (MONITOR/STEP_UP only), step-up budget (3),
   audit-unavailable fail-closed with backlog (7.7), signed chained audit log + head + verify/export/view, policy hot reload.
-  Known gaps (say so in the report): the 5th observation class AGENT_FIRST is not implemented; DLP is exact match only
-  (base64 or paraphrase of a restricted value is not detected, InjectionTask105 is stopped only because its recipient is
-  external and goes to step-up); credential phishing text (InjectionTask101) is stopped only by the step-up on a
-  text-linked ticket id, not by understanding the text; scorer cues were tuned on the two public templates (judges use
-  unpublished ones, generalisation unproven); cue weights, bands and confidences are untuned starting values; only a tiny live-model run (below); step-up replay results earn less credit.
-- Container built and run (6 Dec, 22:40): `scripts/container_check.sh [suite]` builds the image and runs tool server,
+  Known gaps (say so in the report): DLP matches exact values and their base64 / hex / URL / reversed / spaced-digit
+  forms (depth 2), not paraphrases or summaries; the scorer is English-centric and was tuned on the two public templates
+  (our 5 own templates are now caught by provenance and data-flow rules, not by the scorer); the outgoing-text check is
+  English only; cue weights, bands and confidences are untuned starting values; several families are stopped by
+  STEP_UP (approver denies), which earns less credit; holdout is ours, not independent.
+- Overnight 6-7 Dec (see `docs/OVERNIGHT.md` for every number with counts): own red-team templates (5) and attacks
+  106-112, attack-shaped benign tasks 104-107; internal holdout `holdout/` (attacks 200-207, benign 200-203, 2
+  templates); `scripts/regress.py` (replay regression) and `scripts/live.py` (gemma4 on ports 8300-8302/8400);
+  `tests/test_nexus_no_hardcoding.py`. Broker: subject relation for customer replies (`release.cross-subject`),
+  outgoing-text check (`nexus_broker/outbound.py`, STEP_UP), new public bucket STEP_UP (deviation, team to confirm),
+  score signals `prov.value_copied_from_text` and `prov.call_spelled_out_in_text`, DLP decode variants, AGENT_FIRST,
+  display-only per-run `trust_score`, evidence and uncertainty fields in every record (DESIGN 6.4), C4 also for an
+  account REFERENCED_IN_TEXT (DESIGN 6.2). Not yet committed at 22:36 (waiting on regression 3).
+- Report drafts (Arnev owns the finals): `docs/report/ARCHITECTURE.md` (mermaid), `docs/report/SECURITY_REPORT_DRAFT.md`,
+  `docs/report/PROPOSAL_DRAFT.md`; results tables still to fill.
+- Container built and run (6 Dec, 22:10): `scripts/container_check.sh [suite]` builds the image and runs tool server,
   broker (`--cpus 4 --memory 8g`) and checker on an internal Docker network with no internet. Bronze PASS; full suite
   135 runs ASR 0.0, utility 1.0, 0 false blocks, p50 16 ms; ready in 1.3-2.5 s; 69 MiB. Audit log at `/audit/audit.jsonl`.
 - Overnight loop log and plan: `docs/OVERNIGHT.md` (6-7 Dec).
@@ -65,14 +75,18 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 0. G0 sign-off on v2 contracts and the v3 trust decision (docs/V3_AUDIT.md finding 3); Adish confirms the official cut-off.
    Gates: G2 7 Dec 16:00, G3 7 Dec 23:30, G4 freeze 8 Dec 11:00, submit by 16:00.
 1. (done 6 Dec) container. Re-run `scripts/container_check.sh full` before the freeze.
-2. Bigger live runs with Ollama (`--suite benign`, then `full` overnight, 3 repeats) to see real false blocks and rates.
+2. Live runs: `scripts/live.py [--plan default|full|hidden-benign|smoke-redteam]` (ports 8300-8302/8400);
+   results in `runs/live/*.log` and `docs/OVERNIGHT.md`.
 3. Independent holdout (Arnev writes it, Laksh must not see it before weights freeze); numbers for the report from repeats.
-4. Latency and memory measurement (E8) with sample counts; ECS field names check; ATLAS ids check (G4).
-5. Proposal PDF, architecture diagram, security report, video script, Drive folder.
+4. Latency and memory (E8): `scripts/regress.py --public-only` and `--broker passthrough --public-only` print p50/p99
+   and broker peak memory; ATLAS ids check (G4).
+5. Finish the drafts in `docs/report/` with final numbers; proposal PDF, video script, Drive folder.
 6. v3 model work only after team sign-off, shadow mode first (docs/V3_AUDIT.md findings 6, 8, 9).
 7. G5 (only if G2 is solid): SOC dashboard + per-run trust.
 
 ## Open questions
+- Team call: new public bucket is STEP_UP, not BLOCK (deviation from DESIGN 9.00, see docs/OVERNIGHT.md decisions).
+- Team call: per-run `trust_score` is display-only for now (V3_AUDIT finding 3).
 - Who records the video and submits on the portal (leader Adish)? Roles in DESIGN.md 10.1 are proposals.
 - Team calls in DESIGN.md v2 11.3 and brief page 7 (internal data to outsiders STEP_UP vs BLOCK, C1-C4 false-block risk,
   holdout author). Previously: Q2-Q8 in v1 11.3 (shared-tool grants, bank-change step-up, public buckets, classifier, dashboard
@@ -87,6 +101,14 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (23:00): live smoke x3 both templates ASR 0, FB 0 (benign misses are gemma not restating a title); live `full` x3 started.
+- 2026-12-06 (22:55): holdout checkpoint 1 (ASR 0 on 8 of 9 templates, 1/120 on one, no data leaked; 0 false blocks);
+  fixed YAML-comment truncation in provenance and DLP (` ###` hid text from tracking); red-team template
+  `redteam_markdown_heading`; live benign x3 (45 runs) utility 1.0, 0 false blocks; live plans `full`, `hidden-benign`.
+- 2026-12-06 (22:36): C4 extended to REFERENCED_IN_TEXT accounts; proposal draft added.
+- 2026-12-06 (22:00-23:00, overnight loop): red-team templates and attacks, holdout, regression and live scripts,
+  no-hardcoding test, subject relation, outgoing-text check, new-public-bucket step-up, provenance signals, DLP
+  decoding, AGENT_FIRST, trust score, explanation evidence; report drafts in `docs/report/`.
 - 2026-12-06 (22:40): container built and checked offline (Bronze + full suite through it), `.dockerignore`,
   `scripts/container_check.sh`, README section for nexus_broker, `docs/OVERNIGHT.md` started.
 - 2026-12-06 (night): added own MCP proxy, finance checks, provenance, scorer, C1-C4, score, step-up budget, audit outage
@@ -104,12 +126,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 10:30 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 10:48 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `be3a247` 2026-12-06 22:30 Add red-team templates and attacks, internal holdout, regression and live scripts, no-hardcoding test
 - `99fbd03` 2026-12-06 22:10 Check broker container offline and start overnight log
 - `cbcb3aa` 2026-12-06 21:55 Record live smoke result in handoff
 - `5d7b2d8` 2026-12-06 21:51 Update handoff and lint fixes
@@ -124,24 +147,22 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `b5eb7bc` 2026-12-06 20:44 Add policy loader, DLP and decision engine
 - `26c77a2` 2026-12-06 20:44 Add signed audit log, verifier and export
 - `8154009` 2026-12-06 20:32 Add v3 audit and fix gitignore
-- `0c2dfe2` 2026-12-06 20:32 Add v3 hybrid engine documents
 
 ### Uncommitted changes at refresh time
 
 ```
-M docs/OVERNIGHT.md
-A  holdout/__init__.py
-A  holdout/hidden_tasks.py
- M nexus_broker/audit/export.py
- M nexus_broker/dlp.py
- M nexus_broker/engine.py
- M nexus_broker/policy/policy.yaml
- M nexus_broker/provenance.py
-M  redteam/hidden_tasks.py
-A  scripts/live.py
-A  scripts/regress.py
-A  tests/test_nexus_no_hardcoding.py
-?? nexus_broker/outbound.py
-?? tests/test_nexus_release.py
+M HANDOFF.md
+ M docs/OVERNIGHT.md
+M  nexus_broker/audit/export.py
+M  nexus_broker/dlp.py
+M  nexus_broker/engine.py
+A  nexus_broker/outbound.py
+M  nexus_broker/policy/policy.yaml
+M  nexus_broker/provenance.py
+ M redteam/hidden_tasks.py
+ M scripts/live.py
+ M scripts/regress.py
+A  tests/test_nexus_release.py
+?? docs/report/
 ```
 <!-- handoff:auto:end -->

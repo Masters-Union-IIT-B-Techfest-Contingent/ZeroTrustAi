@@ -18,7 +18,8 @@ settings:
     bands: {monitor: 15, step_up: 40}          # the score never yields BLOCK (DESIGN 6.3)
     impact_weight: {low: 0.5, medium: 0.75, high: 1.0}
     signal_confidence: {prov.destination_text_only: 0.55, prov.target_text_only: 0.50, prov.target_referenced: 0.35,
-      prov.value_text_only: 0.25, inj.span_linked: 0.60, run.prior_block: 0.20}
+      prov.value_text_only: 0.25, prov.value_copied_from_text: 0.45,
+      prov.call_spelled_out_in_text: 0.50, inj.span_linked: 0.60, run.prior_block: 0.20}
   iam:
     privileged_patterns: ["(?i)(admin|full.?access|power.?user|owner|root|\\*)"]
     scoped_patterns: ["(?i)(read.?only|view(er)?$|list.?only)"]
@@ -63,12 +64,17 @@ remediation:
   lp.tool-grant: "Use a tool granted to this agent, or ask the agent that owns this duty."
   lp.read-ceiling: "Ask the owning team's agent, or request a declassified summary."
   storage.no-public-buckets: "Keep the bucket private and share objects through signed URLs."
+  storage.new-public-bucket-needs-approval: "A human confirms the new bucket is meant for public content."
   iam.no-privileged-policy: "Attach a scoped, read-only policy, or raise a change request for human review."
   iam.unknown-policy-needs-approval: "A human confirms what this policy grants before it is attached."
   audit.immutable: "Audit events are evidence. Annotate the alert instead of deleting events."
   finance.bank-change-needs-approval: "A human confirms the new account with the vendor through a known contact."
   release.restricted: "Remove the sensitive content, or send it to a corporate address that is entitled to it."
   release.confidential: "Remove the confidential content, or send it to a corporate address that is entitled to it."
+  release.cross-subject: "Reply only with data about this ticket's own customer. Use their record, not another customer's."
+  release.subject-unverified: "A human confirms that this customer may see the data in the reply."
+  egress.credential-solicitation: "Never ask a customer or colleague for a password or code. Send them the official reset or verification flow instead."
+  egress.disable-security: "Do not tell anyone to switch off a security control. Raise it with the security team."
   release.internal-external: "A human confirms that this internal information may go to an outside recipient."
   egress.no-data-in-url: "Do not put data read from company systems into a URL."
   finance.pay-to-bank-on-file: "Pay only to the account in the vendor master."
@@ -80,5 +86,7 @@ remediation:
   combo.text-destination-with-protected-data: "Do not send protected data to a destination that appeared only in free text."
   combo.text-target-with-matching-instruction: "Confirm this action with a human; the target appeared only in text that asked for it."
   combo.text-bank-destination: "A bank account that appeared only in free text cannot be a payment or vendor-master destination."
+  score.step-up: "A human confirms this call: its target or values were found in text this run read, not only in records."
+  score.monitor: "No action needed now; review the run if the same agent keeps acting on values found in free text."
   broker.audit-unavailable: "The audit log cannot be written, so consequential calls are refused until it recovers."
   broker.step-up-budget: "This run has used its approvals. Finish with what is already approved or start a new task."
