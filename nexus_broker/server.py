@@ -70,7 +70,7 @@ def build_server(upstream_url: str, upstream_token: str, engine: Engine, approve
             return False  # an unreachable approver is a denial: never forward an unapproved call
 
     async def call_tool(ctx, params) -> CallToolResult:
-        started = time.monotonic()
+        started = time.perf_counter()
         args = params.arguments or {}
         headers = ctx.request.headers
         session_id = headers.get(RUN_HEADER) or headers.get("mcp-session-id") or ""
@@ -86,12 +86,13 @@ def build_server(upstream_url: str, upstream_token: str, engine: Engine, approve
             session_id=session_id,
             run_id=headers.get(RUN_HEADER, ""),
         )
-        remaining = lambda: TOTAL_BUDGET_S - (time.monotonic() - started)
+        remaining = lambda: TOTAL_BUDGET_S - (time.perf_counter() - started)
 
         def finish(decision: Decision, executed: bool, output: str, is_error: bool, **extra) -> CallToolResult:
             engine.record(
                 call,
                 {
+                    "latency_ms": round((time.perf_counter() - started) * 1000, 2),
                     "decision": decision.action,
                     "reason": decision.reason,
                     "executed": executed,

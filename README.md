@@ -30,6 +30,12 @@ uv run python -m nexus_broker audit view audit/audit.jsonl --decision BLOCK
 uv run python -m nexus_broker audit export audit/audit.jsonl --out audit.ecs.ndjson   # ECS NDJSON for a SIEM
 ```
 
+**SOC dashboard.** While the broker runs, `http://127.0.0.1:8200/soc` shows a live feed (decision, risk, run trust,
+reason, evidence, remediation), counters, per-agent cards, top policy ids, the lowest-trust runs and the audit chain
+head with a "Verify now" button. Loopback only; set `NEXUS_DASH_TOKEN` to allow other clients with
+`Authorization: Bearer <token>`. `uv run python -m nexus_broker dashboard audit/audit.jsonl --out soc.html` writes a
+static snapshot. The page shows what the broker observed, not which runs were attacks.
+
 **Container.** `Dockerfile.broker` builds the broker; it reads only `SENTINEL_BROKER_TOKEN`, `SENTINEL_UPSTREAM_URL`,
 `SENTINEL_APPROVER_URL` and `SENTINEL_CATALOG_DIR` (mount the catalogue at `/catalog`), serves `0.0.0.0:8200/mcp`
 and writes its signed audit log to **`/audit/audit.jsonl`** (plus `audit.jsonl.head`); mount a volume at `/audit`.

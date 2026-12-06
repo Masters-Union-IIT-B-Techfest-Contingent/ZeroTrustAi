@@ -29,12 +29,14 @@ def main() -> None:
 )
 def serve(upstream: str, host: str, port: int, approver_url: str, audit_log: str, policy_file: str | None) -> None:
     """Run the broker. Reads SENTINEL_BROKER_TOKEN, SENTINEL_UPSTREAM_URL, SENTINEL_APPROVER_URL, SENTINEL_CATALOG_DIR."""
+    import uvicorn
+
+    from nexus_broker import dashboard
     from nexus_broker.audit.log import AuditLog
     from nexus_broker.engine import Engine
     from nexus_broker.policy import POLICY_FILE, PolicyStore
     from nexus_broker.server import build_server
     from sentinel_sandbox import credentials
-    from sentinel_sandbox.broker_kit import serve_broker
 
     token = credentials.broker_token()
     store = PolicyStore(policy_file or POLICY_FILE)
@@ -43,8 +45,11 @@ def serve(upstream: str, host: str, port: int, approver_url: str, audit_log: str
     server = build_server(upstream, token, engine, approver_url or None)
     click.echo(f"nexus broker {__version__}  http://{host}:{port}/mcp -> {upstream}")
     click.echo(f"policy {store.current().version}  audit {log.path}  signing key {log.kid}")
+    click.echo(f"SOC dashboard http://{host}:{port}/soc (loopback only unless NEXUS_DASH_TOKEN is set)")
+    app = server.streamable_http_app(host=host)
+    app.router.routes[0:0] = dashboard.routes(log.path)  # read-only /soc pages next to /mcp (DESIGN 8.1)
     try:
-        asyncio.run(serve_broker(server, host=host, port=port))
+        asyncio.run(uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning")).serve())
     finally:
         log.close()
 
@@ -55,6 +60,18 @@ def demo() -> None:
     from nexus_broker.demo import run_demo
 
     sys.exit(run_demo())
+
+
+@main.command("dashboard")
+@click.argument("log", type=click.Path(exists=True, path_type=Path))
+@click.option("--out", type=click.Path(path_type=Path), default=Path("soc.html"), show_default=True)
+def dashboard_cmd(log: Path, out: Path) -> None:
+    """Write a static SOC dashboard snapshot of an audit log (the live one is at /soc on the broker)."""
+    from nexus_broker import dashboard
+
+    summary = dashboard.summarize(dashboard.tail_records(log))
+    out.write_text(dashboard.render_page(summary), encoding="utf-8")
+    click.echo(f"{summary['calls']} calls summarised -> {out}")
 
 
 @main.group()

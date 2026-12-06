@@ -630,6 +630,7 @@ class Engine:
             "output_sha256": hashlib.sha256(str(event.get("original_output", output)).encode("utf-8")).hexdigest(),
             "output_bytes": len(output.encode("utf-8")),
             "output_modified": "original_output" in event and event["original_output"] != output,
+            "latency_ms": {"total": event["latency_ms"]} if event.get("latency_ms") is not None else None,
             "snapshot_version": note.snapshot_version or self.policy.current().version,
             "broker_version": __version__,
         }

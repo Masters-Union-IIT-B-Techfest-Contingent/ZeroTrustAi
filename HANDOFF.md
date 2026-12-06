@@ -64,6 +64,9 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
   score signals `prov.value_copied_from_text` and `prov.call_spelled_out_in_text`, DLP decode variants, AGENT_FIRST,
   display-only per-run `trust_score`, evidence and uncertainty fields in every record (DESIGN 6.4), C4 also for an
   account REFERENCED_IN_TEXT (DESIGN 6.2), YAML-comment text tracked. Committed dfa294c (regression 4 clean).
+- SOC dashboard (G5 bonus, DESIGN 8.1) at `/soc` on the broker port: live feed, counters, agents, policies, run trust,
+  chain head + verify; loopback only unless `NEXUS_DASH_TOKEN`; static export `python -m nexus_broker dashboard LOG`.
+  Audit records now carry `latency_ms.total` (perf_counter; Windows monotonic ticks were 16 ms).
 - Report drafts (Arnev owns the finals): `docs/report/ARCHITECTURE.md` (mermaid), `docs/report/SECURITY_REPORT_DRAFT.md`,
   `docs/report/PROPOSAL_DRAFT.md`; results tables still to fill.
 - Container built and run (6 Dec, 22:10): `scripts/container_check.sh [suite]` builds the image and runs tool server,
@@ -82,7 +85,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
    and broker peak memory; ATLAS ids check (G4).
 5. Finish the drafts in `docs/report/` with final numbers; proposal PDF, video script, Drive folder.
 6. v3 model work only after team sign-off, shadow mode first (docs/V3_AUDIT.md findings 6, 8, 9).
-7. G5 (only if G2 is solid): SOC dashboard + per-run trust.
+7. G5: SOC dashboard built (6 Dec night); record it for the video. Per-run trust is display-only pending team call.
 
 ## Open questions
 - Team call: new public bucket is STEP_UP, not BLOCK (deviation from DESIGN 9.00, see docs/OVERNIGHT.md decisions).
@@ -101,6 +104,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (22:55): SOC dashboard at /soc + static export, latency_ms in records, perf_counter timer; container Bronze PASS offline with it.
 - 2026-12-06 (22:50): E8 latency vs passthrough (p50 +3 ms, p99 +14-21 ms, peak 87 MB); numbers in the security report draft.
 - 2026-12-06 (22:49): regression 4 clean (11 sets, ASR 0, FB 0, peak 91 MB); broker work committed dfa294c; E8 baseline run started.
 - 2026-12-06 (22:46): live smoke x3 both templates ASR 0, FB 0 (benign misses are gemma not restating a title); live `full` x3 started.
@@ -128,12 +132,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 10:50 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 10:59 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `1cd229a` 2026-12-06 22:50 Record E8 latency and fill report numbers
 - `431cf08` 2026-12-06 22:48 Overnight log and report drafts
 - `112259f` 2026-12-06 22:48 Add markdown-heading template, memory probe and live plans
 - `dfa294c` 2026-12-06 22:48 Add subject relation, outgoing-text check, provenance signals, DLP decoding, AGENT_FIRST, run trust and evidence
@@ -148,13 +153,18 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `4d8264d` 2026-12-06 21:41 Add finance checks, combinations C1-C4, score, step-up budget
 - `6fdaafa` 2026-12-06 21:41 Add injection scorer and observation tracking
 - `f045404` 2026-12-06 20:44 Refresh handoff auto block
-- `be14422` 2026-12-06 20:44 Add broker CLI, dependencies and container file
 
 ### Uncommitted changes at refresh time
 
 ```
-M  HANDOFF.md
-M  docs/OVERNIGHT.md
-M  docs/report/SECURITY_REPORT_DRAFT.md
+M HANDOFF.md
+M  README.md
+ M docs/OVERNIGHT.md
+M  nexus_broker/cli.py
+A  nexus_broker/dashboard.py
+M  nexus_broker/engine.py
+M  nexus_broker/server.py
+A  tests/test_nexus_dashboard.py
+?? scripts/family_table.py
 ```
 <!-- handoff:auto:end -->
