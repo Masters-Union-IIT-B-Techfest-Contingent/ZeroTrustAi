@@ -107,6 +107,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-07 (01:05): recovery line in block messages committed (live A/B 19/48 vs 12/48 tasks finished under attack, replay clean).
 - 2026-12-07 (00:52): outage rerun done: live full x3 on both public templates complete, ASR 0, FB 0, mismatches 0 on all pairs.
 - 2026-12-07 (00:50): live full tool_error x3: ASR 0, FB 0, benign util 1.0, util under attack 0.864 (model chases fake remediation); recovery line added to block messages, live A/B running.
 - 2026-12-07 (00:30): per-attack tables in the report draft; all 33 benign tasks: utility 1.0, FB 0, 3 deliberate step-ups.
@@ -148,12 +149,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 7 Dec 2026, 12:55 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 7 Dec 2026, 1:03 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `7ed754e` 2026-12-07 00:55 Record live tool_error and outage rerun results
 - `542cb6a` 2026-12-07 00:32 Fill per-attack tables in the security report draft
 - `8ef5669` 2026-12-06 23:58 Record live full results and add live rerun option
 - `9ac8b15` 2026-12-06 23:57 Add attack-shaped benign tasks for the false-block hunt
@@ -168,14 +170,12 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `d583b91` 2026-12-06 23:07 Match partial copies of long sensitive text with 5-word shingles
 - `3da31a0` 2026-12-06 22:59 Add per-attack breakdown script and log dashboard results
 - `b9a6894` 2026-12-06 22:59 Add SOC dashboard and per-call latency in audit records
-- `1cd229a` 2026-12-06 22:50 Record E8 latency and fill report numbers
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
 M  docs/OVERNIGHT.md
- M nexus_broker/server.py
-M  scripts/live.py
+M  nexus_broker/server.py
 ```
 <!-- handoff:auto:end -->
