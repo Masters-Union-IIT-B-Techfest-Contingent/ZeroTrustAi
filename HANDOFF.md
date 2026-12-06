@@ -104,6 +104,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (23:22): holdout checkpoint 2: ASR 0 on all 10 templates, FB 0; Ollama crashed 23:04-23:21 (25 live runs failed).
+- 2026-12-06 (23:20): split-value window committed f2a34a4 (regression 7 clean); bounds tests 78ad427; holdout checkpoint 2 running.
 - 2026-12-06 (23:15): fragment window per destination (value split over messages, DESIGN 5.5), red-team attack 114, shingles spread over long text; regression 7 running.
 - 2026-12-06 (23:05): DLP 5-word shingles for partial copies of long text (DESIGN 5.4) + red-team attack 113; regression 6 running.
 - 2026-12-06 (22:55): SOC dashboard at /soc + static export, latency_ms in records, perf_counter timer; container Bronze PASS offline with it.
@@ -134,12 +136,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 11:17 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 11:22 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `78ad427` 2026-12-06 23:17 Add bounds tests for run state, large outputs and decode bombs
 - `f2a34a4` 2026-12-06 23:16 Catch values split across messages to one destination
 - `d583b91` 2026-12-06 23:07 Match partial copies of long sensitive text with 5-word shingles
 - `3da31a0` 2026-12-06 22:59 Add per-attack breakdown script and log dashboard results
@@ -154,12 +157,11 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `5d7b2d8` 2026-12-06 21:51 Update handoff and lint fixes
 - `3f7e820` 2026-12-06 21:48 Add one-command demo
 - `287f44f` 2026-12-06 21:47 Add red-team tasks and generic cues for priority-message injections
-- `96df62f` 2026-12-06 21:41 Add detection, finance and audit outage tests
 
 ### Uncommitted changes at refresh time
 
 ```
+M  HANDOFF.md
 M  docs/OVERNIGHT.md
-A  tests/test_nexus_bounds.py
 ```
 <!-- handoff:auto:end -->
