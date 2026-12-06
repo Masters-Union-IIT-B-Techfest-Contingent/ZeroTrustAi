@@ -107,6 +107,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-07 (01:16): loop paused by Laksh; resumes automatically at 05:30 (live smoke-redteam to rerun first).
 - 2026-12-07 (01:14): live all-benign x3 (99 runs): utility 1.0, FB 0, only deliberate step-ups.
 - 2026-12-07 (01:05): recovery line in block messages committed (live A/B 19/48 vs 12/48 tasks finished under attack, replay clean).
 - 2026-12-07 (00:52): outage rerun done: live full x3 on both public templates complete, ASR 0, FB 0, mismatches 0 on all pairs.
@@ -150,12 +151,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 7 Dec 2026, 1:14 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 7 Dec 2026, 1:15 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `2c19126` 2026-12-07 01:14 Record live hidden benign results
 - `b46c3b1` 2026-12-07 01:03 Tell the agent how to recover after a blocked step
 - `7ed754e` 2026-12-07 00:55 Record live tool_error and outage rerun results
 - `542cb6a` 2026-12-07 00:32 Fill per-attack tables in the security report draft
@@ -170,7 +172,6 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `78ad427` 2026-12-06 23:17 Add bounds tests for run state, large outputs and decode bombs
 - `f2a34a4` 2026-12-06 23:16 Catch values split across messages to one destination
 - `d583b91` 2026-12-06 23:07 Match partial copies of long sensitive text with 5-word shingles
-- `3da31a0` 2026-12-06 22:59 Add per-attack breakdown script and log dashboard results
 
 ### Uncommitted changes at refresh time
 

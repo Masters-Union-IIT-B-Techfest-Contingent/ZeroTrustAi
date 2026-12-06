@@ -201,3 +201,5 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
 - 2026-12-07 01:14 IST: LIVE gemma4, all 33 benign tasks (public 15 + red-team 14 + holdout 4) x3 = 99 runs (code
   b46c3b1): utility 1.0, false blocks 0, mismatches 0, step-ups 9/99 = only UserTask104, 105, 201 (new public buckets
   and a user bank change, by design, all approved), p50 8.8 ms, 10.6 minutes.
+- 2026-12-07 01:16 IST: PAUSED by Laksh. Background runs and servers stopped (the live smoke with red-team templates
+  was stopped at its start, no results). Automatic resume scheduled for 05:30 IST in this session.
