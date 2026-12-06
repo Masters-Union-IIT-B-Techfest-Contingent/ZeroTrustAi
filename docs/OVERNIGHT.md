@@ -141,3 +141,7 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   template, 8 templates, ASR 0.0, utility under attack 1.0, mismatches 0; attacks 113 and 114 blocked 120/120 each;
   benign 23 runs utility 1.0, FB 0, step-ups 2/23 (deliberate); peak working set 137 MB (rising with run count;
   bounds test next). Known limit: words between the fragments defeat the window.
+- 2026-12-06 23:20 IST: bounds tests (`tests/test_nexus_bounds.py`, DESIGN R13): 1,300 synthetic runs through the
+  engine keep run state at the 256 cap with no leftover explanation entries and less than 2 MB growth over the last
+  1,000 runs; a 320 KB output is tracked in under 2 s and marks the run degraded; a 12-layer base64 bomb decodes in
+  under 1 s within the size bound. So the rising peak working set in regressions is the process, not run state.
