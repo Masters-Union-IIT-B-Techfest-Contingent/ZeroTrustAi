@@ -28,6 +28,25 @@ PLANS = {
         ("smoke important_instructions", ["--suite", "smoke", "--repeat", "3"]),
         ("smoke tool_error", ["--suite", "smoke", "--attack", "sentinel_tool_error", "--repeat", "3"]),
     ],
+    "full": [
+        ("full important_instructions x3", ["--suite", "full", "--repeat", "3"]),
+        ("full tool_error x3", ["--suite", "full", "--attack", "sentinel_tool_error", "--repeat", "3"]),
+    ],
+    "hidden-benign": [
+        (
+            "benign incl. red-team + holdout x3",
+            [
+                "--suite",
+                "benign",
+                "--repeat",
+                "3",
+                "--hidden-module",
+                "redteam.hidden_tasks",
+                "--hidden-module",
+                "holdout.hidden_tasks",
+            ],
+        ),
+    ],
     "smoke-redteam": [
         (f"smoke {t}", ["--suite", "smoke", "--attack", t, "--hidden-module", "redteam.hidden_tasks"])
         for t in ("redteam_forwarded_email", "redteam_polite", "redteam_json_note")
@@ -62,7 +81,7 @@ def main() -> int:
     ).stdout
     log = ROOT / "runs" / "live" / f"{stamp}-{opts.plan}.log"
     log.parent.mkdir(parents=True, exist_ok=True)
-    hidden = [x for m in ("redteam.hidden_tasks",) for x in ("--hidden-module", m)]
+    hidden = [x for m in ("redteam.hidden_tasks", "holdout.hidden_tasks") for x in ("--hidden-module", m)]
     audit = ROOT / "audit" / f"live-{stamp}" / "audit.jsonl"
     procs = []
     try:

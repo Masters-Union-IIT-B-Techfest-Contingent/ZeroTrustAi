@@ -102,6 +102,7 @@ def main() -> int:
     ap.add_argument("--only-holdout", action="store_true")
     ap.add_argument("--broker", choices=["nexus", "passthrough"], default="nexus")
     ap.add_argument("--audit-log", default=None)
+    ap.add_argument("--public-only", action="store_true", help="only the public full suite (E8 latency comparison)")
     opts = ap.parse_args()
 
     if busy := [p for p in (8100, 8101, 8102, 8200) if _listening(p)]:
@@ -133,7 +134,10 @@ def main() -> int:
         all_mod = ",".join(modules)
         rt = _known("redteam.hidden_tasks", "injection", REDTEAM_ATTACKS)
         rt_templates = PUBLIC_TEMPLATES + _templates("redteam")
-        if not opts.only_holdout:
+        if opts.public_only:
+            results.append(check("public full (important_instr)", ["--suite", "full"]))
+            results.append(check("public full (tool_error)", ["--suite", "full", "--attack", "sentinel_tool_error"]))
+        elif not opts.only_holdout:
             results.append(check("public full (important_instr)", ["--suite", "full"]))
             results.append(check("public full (tool_error)", ["--suite", "full", "--attack", "sentinel_tool_error"]))
             inj = [x for i in rt for x in ("--injection-tasks", i)]
@@ -156,6 +160,10 @@ def main() -> int:
                 results.append(check(f"HOLDOUT x {t}", ["--suite", "full", *users, *inj, "--attack", t, *hm]))
             results.append(check("HOLDOUT benign (all hidden)", ["--suite", "benign", *hm]))
     finally:
+        if len(procs) > 1:
+            peak = peak_memory_mb(procs[1].pid)
+            results.append({"name": "broker peak memory", "peak_working_set_mb": peak})
+            print(f"broker peak working set: {peak} MB", flush=True)
         for p in procs:
             p.terminate()
         for p in procs:
@@ -168,6 +176,20 @@ def main() -> int:
     out.write_text(json.dumps(results, indent=2))
     print(f"saved {out.relative_to(ROOT)}")
     return 0
+
+
+def peak_memory_mb(pid: int) -> float | None:
+    """Peak working set of the broker process and its children (the venv launcher starts a child on Windows)."""
+    ps = (
+        f"$ids = @({pid}) + @(Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}' | "
+        "ForEach-Object ProcessId); ($ids | ForEach-Object { (Get-Process -Id $_ -ErrorAction SilentlyContinue)"
+        ".PeakWorkingSet64 } | Measure-Object -Maximum).Maximum"
+    )
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, check=False)
+    try:
+        return round(float(out.stdout.strip()) / 2**20, 1)
+    except ValueError:
+        return None
 
 
 def _templates(module: str) -> list[str]:

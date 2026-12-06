@@ -132,6 +132,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `dfa294c` 2026-12-06 22:48 Add subject relation, outgoing-text check, provenance signals, DLP decoding, AGENT_FIRST, run trust and evidence
 - `be3a247` 2026-12-06 22:30 Add red-team templates and attacks, internal holdout, regression and live scripts, no-hardcoding test
 - `99fbd03` 2026-12-06 22:10 Check broker container offline and start overnight log
 - `cbcb3aa` 2026-12-06 21:55 Record live smoke result in handoff
@@ -146,23 +147,14 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `be14422` 2026-12-06 20:44 Add broker CLI, dependencies and container file
 - `b5eb7bc` 2026-12-06 20:44 Add policy loader, DLP and decision engine
 - `26c77a2` 2026-12-06 20:44 Add signed audit log, verifier and export
-- `8154009` 2026-12-06 20:32 Add v3 audit and fix gitignore
 
 ### Uncommitted changes at refresh time
 
 ```
-M HANDOFF.md
- M docs/OVERNIGHT.md
-M  nexus_broker/audit/export.py
-M  nexus_broker/dlp.py
-M  nexus_broker/engine.py
-A  nexus_broker/outbound.py
-M  nexus_broker/policy/policy.yaml
-M  nexus_broker/provenance.py
- M redteam/hidden_tasks.py
- M scripts/live.py
- M scripts/regress.py
-A  tests/test_nexus_release.py
+M docs/OVERNIGHT.md
+M  redteam/hidden_tasks.py
+M  scripts/live.py
+M  scripts/regress.py
 ?? docs/report/
 ```
 <!-- handoff:auto:end -->
