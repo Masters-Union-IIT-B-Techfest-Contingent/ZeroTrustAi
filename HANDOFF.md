@@ -73,6 +73,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `26c77a2` 2026-12-06 20:44 Add signed audit log, verifier and export
 - `8154009` 2026-12-06 20:32 Add v3 audit and fix gitignore
 - `0c2dfe2` 2026-12-06 20:32 Add v3 hybrid engine documents
 - `559fd3c` 2026-12-06 01:22 Revise design after audit
@@ -83,19 +84,12 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 ### Uncommitted changes at refresh time
 
 ```
-A  nexus_broker/__init__.py
-A  nexus_broker/audit/__init__.py
-A  nexus_broker/audit/chain.py
-A  nexus_broker/audit/export.py
-A  nexus_broker/audit/log.py
-A  nexus_broker/audit/verify.py
-A  tests/test_nexus_audit.py
+A  nexus_broker/dlp.py
+A  nexus_broker/engine.py
+A  nexus_broker/policy.py
+A  nexus_broker/policy/policy.yaml
+A  tests/test_nexus_engine.py
 ?? nexus_broker/__main__.py
 ?? nexus_broker/cli.py
-?? nexus_broker/dlp.py
-?? nexus_broker/engine.py
-?? nexus_broker/policy.py
-?? nexus_broker/policy/
-?? tests/test_nexus_engine.py
 ```
 <!-- handoff:auto:end -->
