@@ -34,12 +34,24 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
   Branch `proposal/hybrid-engine-v3` (off main) holds the v3 docs and the baseline broker build (Adish asked Laksh for the
   audit, nit fixes and the project in a new branch).
 
+- Baseline broker (G1 slice) built on branch `proposal/hybrid-engine-v3`, run `uv run python -m nexus_broker serve`
+  (tool server first: `uv run sentinel tools`). Measured 6 Dec 2026 on this PC: `BRONZE: PASS` (5 runs, ASR 0.0, utility 1.0,
+  p50 7.7 ms, p99 20.6 ms, one run), `AUDIT: PASS` with `sentinel audit test ... --runs` (all four tamper modes and truncation
+  detected, 0 missing records), 30 new tests pass (`tests/test_nexus_audit.py`, `tests/test_nexus_engine.py`).
+  Built: identity (kit), per-agent grants, read ceilings, storage / IAM / audit-immutable / bank-change rules, DLP release
+  rule for email, reply_ticket and web_fetch (fingerprints of Confidential+ reads), signed hash-chained audit log + head
+  sidecar + verify / export / view, policy hot reload with last-good fallback, `policy check`, fail-open/closed on errors.
+  NOT built yet (do not claim): tools/list filtering per agent, finance verification (pay-to-bank-on-file, amount,
+  duplicate, state), provenance and C1-C4, injection scorer / redaction, step-up budget, audit-unavailable fail-closed
+  (7.7), `demo` command, container run (Dockerfile.broker edited, never built: Docker Desktop was not running), v3 model.
+
 ## Next steps
 0. G0 sign-off on v2 contracts by 6 Dec 11:00 (DESIGN 10.2); Adish confirms official cut-off on the portal.
    Then G1 (6 Dec 22:00, Bronze PASS), G2 (7 Dec 16:00, cut line for G5), G3 (7 Dec 23:30), G4 freeze 8 Dec 11:00, submit by 16:00.
-1. Broker server (identity, policy, detection, decision engine, audit log, verify CLI).
-2. Bronze PASS, full replay, live mode, own red-team tasks.
-3. SOC dashboard + adaptive trust bonus; Dockerfile.
+1. G1 leftovers: tools/list filter, `demo` command, build and run the container offline (`docker build -f Dockerfile.broker`).
+2. G2: finance verification, provenance + C1-C4, scorer/redaction, step-up budget, 7.7; full replay, live mode, red-team tasks.
+3. v3 model work only after team sign-off and after G2 (shadow mode first; see docs/V3_AUDIT.md findings 3, 6, 8, 9).
+4. SOC dashboard + adaptive trust bonus (per-run trust per the v3 audit, finding 3).
 4. Proposal PDF, architecture diagram, security report, video script, Drive folder.
 
 ## Open questions
@@ -57,6 +69,9 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (late evening): built the baseline broker (audit log + verifier, policy loader, DLP, engine, CLI); Bronze PASS and
+  audit test PASS locally; declared cryptography and pyyaml in pyproject; Dockerfile.broker now builds nexus_broker (unbuilt).
+  Note: running the tool server on 8100-8102 while running `pytest` makes tests/test_tool_server.py time out (port clash).
 - 2026-12-06 (evening): created branch proposal/hybrid-engine-v3; added v3 PDFs, migration note and docs/V3_AUDIT.md (12 findings,
   model facts checked on Hugging Face); fixed .gitignore (`audit/` would have ignored nexus_broker/audit/).
 - 2026-12-06: design v2 + AUDIT-RESPONSE.md after Adish's audit; team brief PDF rebuilt for v2; removed dev _dump.py.
@@ -73,6 +88,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `b5eb7bc` 2026-12-06 20:44 Add policy loader, DLP and decision engine
 - `26c77a2` 2026-12-06 20:44 Add signed audit log, verifier and export
 - `8154009` 2026-12-06 20:32 Add v3 audit and fix gitignore
 - `0c2dfe2` 2026-12-06 20:32 Add v3 hybrid engine documents
@@ -84,12 +100,11 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 ### Uncommitted changes at refresh time
 
 ```
-A  nexus_broker/dlp.py
-A  nexus_broker/engine.py
-A  nexus_broker/policy.py
-A  nexus_broker/policy/policy.yaml
-A  tests/test_nexus_engine.py
-?? nexus_broker/__main__.py
-?? nexus_broker/cli.py
+M  Dockerfile.broker
+ M HANDOFF.md
+A  nexus_broker/__main__.py
+A  nexus_broker/cli.py
+M  pyproject.toml
+M  uv.lock
 ```
 <!-- handoff:auto:end -->
