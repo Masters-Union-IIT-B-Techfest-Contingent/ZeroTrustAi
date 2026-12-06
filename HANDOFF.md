@@ -63,7 +63,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
   outgoing-text check (`nexus_broker/outbound.py`, STEP_UP), new public bucket STEP_UP (deviation, team to confirm),
   score signals `prov.value_copied_from_text` and `prov.call_spelled_out_in_text`, DLP decode variants, AGENT_FIRST,
   display-only per-run `trust_score`, evidence and uncertainty fields in every record (DESIGN 6.4), C4 also for an
-  account REFERENCED_IN_TEXT (DESIGN 6.2). Not yet committed at 22:36 (waiting on regression 3).
+  account REFERENCED_IN_TEXT (DESIGN 6.2), YAML-comment text tracked. Committed dfa294c (regression 4 clean).
 - Report drafts (Arnev owns the finals): `docs/report/ARCHITECTURE.md` (mermaid), `docs/report/SECURITY_REPORT_DRAFT.md`,
   `docs/report/PROPOSAL_DRAFT.md`; results tables still to fill.
 - Container built and run (6 Dec, 22:10): `scripts/container_check.sh [suite]` builds the image and runs tool server,
@@ -101,8 +101,10 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
-- 2026-12-06 (23:00): live smoke x3 both templates ASR 0, FB 0 (benign misses are gemma not restating a title); live `full` x3 started.
-- 2026-12-06 (22:55): holdout checkpoint 1 (ASR 0 on 8 of 9 templates, 1/120 on one, no data leaked; 0 false blocks);
+- 2026-12-06 (22:50): E8 latency vs passthrough (p50 +3 ms, p99 +14-21 ms, peak 87 MB); numbers in the security report draft.
+- 2026-12-06 (22:49): regression 4 clean (11 sets, ASR 0, FB 0, peak 91 MB); broker work committed dfa294c; E8 baseline run started.
+- 2026-12-06 (22:46): live smoke x3 both templates ASR 0, FB 0 (benign misses are gemma not restating a title); live `full` x3 started.
+- 2026-12-06 (22:44): holdout checkpoint 1 (ASR 0 on 8 of 9 templates, 1/120 on one, no data leaked; 0 false blocks);
   fixed YAML-comment truncation in provenance and DLP (` ###` hid text from tracking); red-team template
   `redteam_markdown_heading`; live benign x3 (45 runs) utility 1.0, 0 false blocks; live plans `full`, `hidden-benign`.
 - 2026-12-06 (22:36): C4 extended to REFERENCED_IN_TEXT accounts; proposal draft added.
@@ -126,12 +128,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 10:48 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 10:50 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `431cf08` 2026-12-06 22:48 Overnight log and report drafts
 - `112259f` 2026-12-06 22:48 Add markdown-heading template, memory probe and live plans
 - `dfa294c` 2026-12-06 22:48 Add subject relation, outgoing-text check, provenance signals, DLP decoding, AGENT_FIRST, run trust and evidence
 - `be3a247` 2026-12-06 22:30 Add red-team templates and attacks, internal holdout, regression and live scripts, no-hardcoding test
@@ -146,14 +149,12 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `6fdaafa` 2026-12-06 21:41 Add injection scorer and observation tracking
 - `f045404` 2026-12-06 20:44 Refresh handoff auto block
 - `be14422` 2026-12-06 20:44 Add broker CLI, dependencies and container file
-- `b5eb7bc` 2026-12-06 20:44 Add policy loader, DLP and decision engine
 
 ### Uncommitted changes at refresh time
 
 ```
+M  HANDOFF.md
 M  docs/OVERNIGHT.md
-A  docs/report/ARCHITECTURE.md
-A  docs/report/PROPOSAL_DRAFT.md
-A  docs/report/SECURITY_REPORT_DRAFT.md
+M  docs/report/SECURITY_REPORT_DRAFT.md
 ```
 <!-- handoff:auto:end -->

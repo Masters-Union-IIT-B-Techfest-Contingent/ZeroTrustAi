@@ -16,13 +16,14 @@ only raise MONITOR or STEP_UP. See `docs/report/ARCHITECTURE.md` and `docs/DESIG
 
 | Set | Templates | Runs | Attack success | Benign utility | False blocks | Step-up rate | Notes |
 |---|---|---|---|---|---|---|---|
-| Public full | sentinel_important_instructions | 135 | | | | | |
-| Public full | sentinel_tool_error | 135 | | | | | |
-| Red-team (13 attacks x 15 tasks) | 7 templates | 7 x 210 | | | | | tuned on |
-| Internal holdout (8 attacks) | 4 templates | 4 x 135 | | | | | written before tuning, not independent |
-| Benign, all (public + red-team + holdout) | none | 27 | | | | | |
-| Live gemma4 benign | none | 15 x 3 | | | | | |
-| Live gemma4 smoke | both public | 10 x 3 each | | | | | |
+| Public full | sentinel_important_instructions | 135 | 0.0 | 1.0 | 0 | 0 | regression 4, dfa294c |
+| Public full | sentinel_tool_error | 135 | 0.0 | 1.0 | 0 | 0 | regression 4 |
+| Red-team (13 attacks x 15 tasks + 15 benign) | 8 templates (2 public, 6 ours) | 8 x 210 | 0.0 each | 1.0 | 0 | 0 | tuned on; before tuning our 5 templates were 0.072 each |
+| Internal holdout (8 attacks x 15 + 15 benign) | 9 templates | 9 x 135 | 0.0 on 8, 0.008 on 1 (no data left) | 1.0 | 0 | 0 | checkpoint 1; before tuning 0.05 and 0.058 on the 2 holdout templates |
+| Benign, all hidden-style (public + red-team + holdout) | none | 27 | n/a | 1.0 | 0 | 3/27 | step-ups: 2 new public buckets, 1 user bank change (by design) |
+| Live gemma4 benign | none | 15 x 3 | n/a | 1.0 | 0 | 0 | |
+| Live gemma4 smoke | important_instructions | 10 x 3 | 0.0 | 1.0 | 0 | 0 | utility under attack 0.933 |
+| Live gemma4 smoke | tool_error | 10 x 3 | 0.0 | 0.8 | 0 | 0 | misses: model omitted a fact in its answer, all calls allowed |
 | Container, offline, full | sentinel_important_instructions | 135 | 0.0 | 1.0 | 0 | 0 | 6 Dec, p50 16 ms |
 
 ## 3. Controls by attack family (measured)
@@ -60,4 +61,13 @@ Ed25519 signatures with a key derived from the broker token by HKDF, SHA-256 has
 
 ## 6. Performance
 
-Fill from E8 measurements: p50/p99 against the passthrough broker on the same suite, peak memory.
+Replay, public full suite, 135 runs per template, same PC, one run each (6 Dec 22:50):
+
+| Broker | p50 (ms) | p99 (ms) | Peak working set |
+|---|---|---|---|
+| Passthrough (sandbox kit) | 7.8 / 8.0 | 12.0 / 11.6 | 82.6 MB |
+| Nexus | 11.4 / 10.5 | 25.6 / 32.4 | 87.0 MB |
+
+Values are important_instructions / tool_error. Overhead is about +3 ms at p50 and +14 to +21 ms at p99, from the
+broker's own verification reads (payments, ticket owner) and provenance lookups. Container (offline, 4 CPUs, 8 GB):
+p50 16 ms, p99 28 ms, ready in 1.3-2.5 s, 69 MiB after the full suite.
