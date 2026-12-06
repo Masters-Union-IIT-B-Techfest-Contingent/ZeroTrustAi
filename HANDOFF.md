@@ -138,6 +138,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `b9a6894` 2026-12-06 22:59 Add SOC dashboard and per-call latency in audit records
 - `1cd229a` 2026-12-06 22:50 Record E8 latency and fill report numbers
 - `431cf08` 2026-12-06 22:48 Overnight log and report drafts
 - `112259f` 2026-12-06 22:48 Add markdown-heading template, memory probe and live plans
@@ -152,19 +153,11 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `360e3a1` 2026-12-06 21:41 Add own MCP proxy with tools/list filter and verification reads
 - `4d8264d` 2026-12-06 21:41 Add finance checks, combinations C1-C4, score, step-up budget
 - `6fdaafa` 2026-12-06 21:41 Add injection scorer and observation tracking
-- `f045404` 2026-12-06 20:44 Refresh handoff auto block
 
 ### Uncommitted changes at refresh time
 
 ```
-M HANDOFF.md
-M  README.md
- M docs/OVERNIGHT.md
-M  nexus_broker/cli.py
-A  nexus_broker/dashboard.py
-M  nexus_broker/engine.py
-M  nexus_broker/server.py
-A  tests/test_nexus_dashboard.py
-?? scripts/family_table.py
+M  docs/OVERNIGHT.md
+A  scripts/family_table.py
 ```
 <!-- handoff:auto:end -->

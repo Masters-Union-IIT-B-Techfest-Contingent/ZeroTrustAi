@@ -122,3 +122,11 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   p50 7.8 / 8.0 ms, p99 12.0 / 11.6 ms (important_instructions / tool_error), peak working set 82.6 MB. Nexus
   (dfa294c): p50 11.4 / 10.5 ms, p99 25.6 / 32.4 ms, peak 87.0 MB. Overhead: about +3 ms at p50 and +14 to +21 ms at
   p99 (verification reads for payments and replies, provenance lookups). One run each.
+- 2026-12-06 22:58 IST: SOC dashboard (DESIGN 8.1, G5): `/soc` on the broker port (live feed, counters, agents,
+  policies, lowest run trust, chain head + verify), loopback only unless `NEXUS_DASH_TOKEN`; static export
+  `python -m nexus_broker dashboard LOG`. Checked in the browser against a live broker (smoke run, verify OK, no
+  console errors); 4 tests (access control, script-injection escaping, counts). Records now carry
+  `latency_ms.total`; the call timer is `perf_counter` (Windows `monotonic` ticks in 16 ms steps). Container
+  rebuilt: Bronze PASS offline, ready 4.1 s, 67 MiB. Regression 5 (11 sets, 1,855 runs): ASR 0.0, utility 1.0,
+  FB 0, mismatches 0, step-ups 2/23 deliberate; broker peak working set 128 MB (91 MB in regression 4; a container
+  build ran at the same time; watch it). `scripts/family_table.py` breaks attacks down by how they were stopped.
