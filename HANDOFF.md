@@ -29,6 +29,11 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Visual team brief: docs/brief/Nexus_Team_Brief.pdf (7 pages, built from docs/brief/nexus-plan.html with headless Edge
   `msedge --headless=new --no-pdf-header-footer --print-to-pdf=...`). Rebuild it when DESIGN.md changes.
 
+- v3 hybrid decision engine (Adish, 6 Dec evening): PROPOSED, not signed off. PDFs in `docs/v3/`, migration note
+  `docs/V2_TO_V3_UPDATE_INSTRUCTIONS.md`, audit and nit list `docs/V3_AUDIT.md`. v2 DESIGN.md stays authoritative until sign-off.
+  Branch `proposal/hybrid-engine-v3` (off main) holds the v3 docs and the baseline broker build (Adish asked Laksh for the
+  audit, nit fixes and the project in a new branch).
+
 ## Next steps
 0. G0 sign-off on v2 contracts by 6 Dec 11:00 (DESIGN 10.2); Adish confirms official cut-off on the portal.
    Then G1 (6 Dec 22:00, Bronze PASS), G2 (7 Dec 16:00, cut line for G5), G3 (7 Dec 23:30), G4 freeze 8 Dec 11:00, submit by 16:00.
@@ -52,6 +57,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (evening): created branch proposal/hybrid-engine-v3; added v3 PDFs, migration note and docs/V3_AUDIT.md (12 findings,
+  model facts checked on Hugging Face); fixed .gitignore (`audit/` would have ignored nexus_broker/audit/).
 - 2026-12-06: design v2 + AUDIT-RESPONSE.md after Adish's audit; team brief PDF rebuilt for v2; removed dev _dump.py.
 - 2026-12-05: added 7-page visual team brief PDF (architecture, lifecycle, provenance, decision engine, coverage, rubric, timeline).
 - 2026-12-05: design doc v1 added (docs/DESIGN.md); rubric conflict resolved in favour of the live page.
@@ -60,12 +67,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 1:22 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 8:32 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
-Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
+Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `559fd3c` 2026-12-06 01:22 Revise design after audit
 - `6bb91bb` 2026-12-05 23:08 Add team brief PDF
 - `db8ce08` 2026-12-05 22:59 Add design doc
 - `17ac5a5` 2026-12-05 22:39 Add Sentinel Sandbox v1.1 base and project setup
@@ -73,11 +81,12 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 ### Uncommitted changes at refresh time
 
 ```
-M  HANDOFF.md
-A  docs/AUDIT-RESPONSE.md
-M  docs/DESIGN.md
-M  docs/brief/Nexus_Team_Brief.pdf
-M  docs/brief/nexus-plan.html
+M .gitignore
+ M HANDOFF.md
+A  docs/V2_TO_V3_UPDATE_INSTRUCTIONS.md
+A  docs/v3/NEXUS_Hybrid_Decision_Plan_v3.pdf
+A  docs/v3/NEXUS_Team_Brief_v3.pdf
+?? docs/V3_AUDIT.md
 ?? nexus_broker/
 ```
 <!-- handoff:auto:end -->
