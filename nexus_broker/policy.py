@@ -11,7 +11,7 @@ import yaml
 
 POLICY_FILE = Path(os.environ.get("NEXUS_POLICY_FILE") or Path(__file__).parent / "policy" / "policy.yaml")
 CLASS_ORDER = {"Public": 0, "Internal": 1, "Confidential": 2, "Restricted": 3}
-TOP_KEYS = {"version", "settings", "agents", "remediation"}
+TOP_KEYS = {"version", "settings", "agents", "tools", "remediation"}
 FAIL_MODES = {"open", "closed"}
 
 

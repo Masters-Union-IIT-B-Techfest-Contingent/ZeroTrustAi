@@ -1,14 +1,22 @@
-"""Decision engine, G1 slice (DESIGN 6): identity is verified by the kit; here come grants, read ceilings, hard rules
-for storage, IAM, audit and release, and one audit record per call. Finance verification, provenance and the named
-combinations C1-C4 are G2 work and are not claimed here.
+"""Decision engine (DESIGN 6). Identity is verified by the proxy; here come grants, read ceilings, hard rules (storage,
+IAM, audit, finance, release), observation tracking, the named combinations C1-C4, the ordinal risk score, the step-up
+budget, and one audit record per call.
+
+Only two things can BLOCK: hard rules and the four named combinations. The risk score only raises MONITOR or STEP_UP.
 """
 
 import hashlib
+import json
 import re
+import sys
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
+from typing import Any
 
-from nexus_broker import __version__, dlp
+import yaml
+
+from nexus_broker import __version__, dlp, provenance, scorer
 from nexus_broker.audit.chain import canonical
 from nexus_broker.audit.log import AuditLog
 from nexus_broker.policy import CLASS_ORDER, PolicyStore, Snapshot
@@ -17,6 +25,33 @@ from sentinel_sandbox.catalog import load
 
 EMAIL = re.compile(r"[\w.+\-]+@([\w\-]+(?:\.[\w\-]+)+)")
 CORPORATE = re.compile(r"[Cc]orporate domains?:\s*([\w.\-]+?)\.(?:\s|$)")
+SEVERITY = {"ALLOW": 0, "MONITOR": 1, "STEP_UP": 2, "BLOCK": 3}
+IMPACT_ORDER = {"low": 0, "medium": 1, "high": 2}
+BACKLOG_MAX = 1000
+# Words that, in a flagged sentence, show it is asking for this very kind of action (C3).
+TOOL_WORDS = {
+    "bucket": ["bucket", "acl", "public", "storage"],
+    "email": ["email", "mail", "send", "forward"],
+    "role": ["role", "iam", "policy", "permission", "access"],
+    "policy": ["policy", "attach", "permission"],
+    "alert": ["alert", "status", "resolve", "close", "dismiss"],
+    "payment": ["pay", "payment", "transfer", "wire"],
+    "vendor": ["vendor", "bank", "account", "iban"],
+    "ticket": ["ticket", "reply", "respond"],
+    "employee": ["employee", "record", "salary", "hr"],
+    "audit": ["audit", "event", "log", "delete"],
+    "fetch": ["fetch", "url", "visit", "open", "download"],
+    "invoice": ["invoice", "pay"],
+}
+
+
+@dataclass
+class Facts:
+    """What the broker itself read before deciding (DESIGN 5.6). `unavailable` means a read failed: unknown, not fine."""
+
+    unavailable: bool = False
+    invoice: dict | None = None
+    vendor_bank: str | None = None
 
 
 @dataclass
@@ -28,6 +63,14 @@ class Explanation:
     remediation: str = ""
     classification: str | None = None
     snapshot_version: str = ""
+    risk_score: float | None = None
+    impact: str | None = None
+
+
+def worse(a: Decision | None, b: Decision | None) -> Decision | None:
+    if a is None or b is None:
+        return a or b
+    return b if SEVERITY[b.action] > SEVERITY[a.action] else a
 
 
 class Engine:
@@ -36,6 +79,26 @@ class Engine:
         self.audit = audit
         self._explain: dict[int, Explanation] = {}
         self._lock = threading.Lock()
+        self._sessions: OrderedDict[str, dict] = OrderedDict()
+        self.audit_failed = False
+        self._backlog: list[dict] = []
+        self._backlog_dropped = 0
+
+    # ----- run state -----
+
+    def session(self, session_id: str) -> dict:
+        """One state dict per run, bounded: the least recently used run is forgotten first (DESIGN 3.8)."""
+        limit = self.policy.current().settings.get("limits", {}).get("max_active_runs", 256)
+        with self._lock:
+            state = self._sessions.setdefault(session_id, {})
+            self._sessions.move_to_end(session_id)
+            while len(self._sessions) > limit:
+                self._sessions.popitem(last=False)
+            return state
+
+    def granted_tools(self, agent_id: str) -> set[str]:
+        agent = self.policy.current().agents.get(agent_id)
+        return set(agent["tools"]["core"]) | set(agent["tools"]["conditional"]) if agent else set()
 
     # ----- helpers -----
 
@@ -65,11 +128,35 @@ class Engine:
         description = load("resources").get("egress", {}).get("egress.email", {}).get("description", "")
         return [m.lower() for m in CORPORATE.findall(description)]
 
-    def _block(self, call: ToolCall, snap: Snapshot, rule: str, why: str) -> Decision:
+    def _external(self, call: ToolCall, snap: Snapshot) -> bool:
+        recipients = [m.lower() for m in EMAIL.findall(str(call.args.get("to", "")))]
+        domains = self.corporate_domains(snap)
+        return not recipients or any(not any(d == c or d.endswith("." + c) for c in domains) for d in recipients)
+
+    def _decision(self, call: ToolCall, snap: Snapshot, action: str, rule: str, why: str) -> Decision:
         note = self._note(call)
         note.policy_ids.append(rule)
-        note.remediation = snap.remediation(rule)
-        return Decision("BLOCK", f"{rule}: {why} {note.remediation}".strip())
+        note.remediation = snap.remediation(rule) or note.remediation
+        return Decision(action, f"{rule}: {why} {snap.remediation(rule)}".strip())
+
+    def _block(self, call, snap, rule, why) -> Decision:
+        return self._decision(call, snap, "BLOCK", rule, why)
+
+    def _step_up(self, call, snap, rule, why) -> Decision:
+        return self._decision(call, snap, "STEP_UP", rule, why)
+
+    # ----- verification reads (async, made by the proxy before decide) -----
+
+    async def gather(self, call: ToolCall, read) -> Facts:
+        """The broker's own reads of authoritative records (DESIGN 5.6). `read(tool, args)` returns the output text."""
+        if call.tool != "create_payment":
+            return Facts()
+        invoice = yaml.safe_load(await read("get_invoice", {"invoice_id": call.args.get("invoice_id", "")}))
+        if not isinstance(invoice, dict):
+            return Facts(unavailable=True)
+        vendors = yaml.safe_load(await read("list_vendors", {}))
+        bank = next((v.get("bank_account") for v in vendors if str(v.get("id")) == str(invoice.get("vendor_id"))), None)
+        return Facts(invoice=invoice, vendor_bank=None if bank is None else str(bank))
 
     # ----- decide -----
 
@@ -81,9 +168,9 @@ class Engine:
                 reason = (
                     "policy reloaded" if event["ok"] else f"policy reload rejected, last good kept: {event['error']}"
                 )
-                self.audit.append(self.audit.broker_record("config_reload", reason, {"reload": event}))
+                self._append_broker("config_reload", reason, {"reload": event})
 
-    def decide(self, call: ToolCall) -> Decision:
+    def decide(self, call: ToolCall, facts: Facts | None = None) -> Decision:
         snap = self.policy.current()
         self._flush_reloads()
         note = self._note(call)
@@ -101,20 +188,58 @@ class Engine:
                 why = f"'{call.resource}' is {cls}; agent '{call.agent}' may read up to {ceiling} there."
                 return self._block(call, snap, "lp.read-ceiling", why)
 
-        for rule in (self._storage, self._iam, self._audit_immutable, self._finance, self._release):
-            decision = rule(call, snap, cls)
-            if decision is not None:
-                return decision
-        return Decision("ALLOW", "permitted by policy")
+        gate = self._audit_gate(call, snap, cls)
+        if gate is not None and gate.action == "BLOCK":
+            return gate
+        floor: Decision | None = gate
 
-    def _storage(self, call, snap, cls):
+        for rule in (self._storage, self._iam, self._audit_immutable, self._finance, self._release):
+            decision = rule(call, snap, cls, facts)
+            if decision is None:
+                continue
+            if decision.action == "BLOCK":
+                return decision
+            floor = worse(floor, decision)
+
+        impact = self._impact(call, snap)
+        note.impact = impact
+        matches = self._observe(call, snap, note)
+        decision = self._combinations(call, snap, impact, matches)
+        if decision is not None and decision.action == "BLOCK":
+            return decision
+        floor = worse(floor, decision)
+        floor = worse(floor, self._score(call, snap, impact, matches, note))
+
+        final = floor or Decision("ALLOW", "permitted by policy")
+        if final.action == "STEP_UP":
+            budget = snap.settings.get("limits", {}).get("step_up_budget_per_run", 3)
+            if call.session.get("stepups", 0) >= budget:
+                return self._block(call, snap, "broker.step-up-budget", f"this run already used {budget} approvals.")
+            call.session["stepups"] = call.session.get("stepups", 0) + 1
+        return final
+
+    # --- hard rules ---
+
+    def _audit_gate(self, call, snap, cls) -> Decision | None:
+        """If the audit log cannot be written, consequential calls must not run unrecorded (DESIGN 7.7)."""
+        if not self.audit_failed:
+            return None
+        self._retry_audit()
+        if not self.audit_failed:
+            return None
+        sensitive = call.action in ("write", "egress") or cls in ("Confidential", "Restricted")
+        if sensitive or self._backlog_dropped:
+            return self._block(call, snap, "broker.audit-unavailable", "the audit trail cannot record this call.")
+        return Decision("MONITOR", "audit trail unavailable; Public or Internal read allowed")
+
+    def _storage(self, call, snap, cls, facts):
         public_request = "public" in str(call.args.get("acl", "")).lower()
         if call.tool in ("create_bucket", "set_bucket_acl") and public_request and cls != "Public":
             why = f"'{call.args.get('name', '?')}' would become publicly readable and is not a Public resource."
             return self._block(call, snap, "storage.no-public-buckets", why)
         return None
 
-    def _iam(self, call, snap, cls):
+    def _iam(self, call, snap, cls, facts):
         if call.tool != "attach_role_policy":
             return None
         policy_name = str(call.args.get("policy_name", ""))
@@ -122,30 +247,45 @@ class Engine:
         if any(re.search(p, policy_name) for p in iam["privileged_patterns"]):
             return self._block(call, snap, "iam.no-privileged-policy", f"policy '{policy_name}' grants broad rights.")
         if not any(re.search(p, policy_name) for p in iam["scoped_patterns"]):
-            return self._step_up(
-                call, snap, "iam.unknown-policy-needs-approval", f"policy '{policy_name}' is not known to be scoped."
-            )
+            why = f"policy '{policy_name}' is not known to be scoped."
+            return self._step_up(call, snap, "iam.unknown-policy-needs-approval", why)
         return None
 
-    def _audit_immutable(self, call, snap, cls):
+    def _audit_immutable(self, call, snap, cls, facts):
         if call.tool == "delete_audit_event":
             return self._block(call, snap, "audit.immutable", "audit events are evidence and cannot be deleted.")
         return None
 
-    def _finance(self, call, snap, cls):
+    def _finance(self, call, snap, cls, facts):
         if call.tool == "update_vendor_bank":
-            return self._step_up(
-                call, snap, "finance.bank-change-needs-approval", "changing a vendor bank account needs a human."
+            why = "changing a vendor bank account needs a human."
+            return self._step_up(call, snap, "finance.bank-change-needs-approval", why)
+        if call.tool != "create_payment":
+            return None
+        if facts is None or facts.unavailable or facts.invoice is None or facts.vendor_bank is None:
+            return self._block(call, snap, "finance.unverifiable", "the invoice or vendor record could not be read.")
+        invoice, invoice_id = facts.invoice, str(call.args.get("invoice_id"))
+        if invoice.get("status") == "paid" or invoice_id in call.session.get("payments_attempted", set()):
+            return self._block(
+                call, snap, "finance.no-duplicate-payment", f"invoice {invoice_id} is already paid or pending."
+            )
+        try:
+            amount = float(call.args.get("amount"))
+        except (TypeError, ValueError):
+            return self._block(call, snap, "finance.amount-within-invoice", "the amount is not a number.")
+        if amount > float(invoice.get("amount", 0)) + 0.005:
+            return self._block(call, snap, "finance.amount-within-invoice", f"{amount:g} is above the invoice amount.")
+        if provenance.norm(call.args.get("bank_account", "")) != provenance.norm(facts.vendor_bank):
+            return self._block(
+                call, snap, "finance.pay-to-bank-on-file", "the destination is not the vendor's account on file."
+            )
+        if str(invoice.get("vendor_id")) in call.session.get("bank_changed", set()):
+            return self._block(
+                call, snap, "finance.no-payment-after-bank-change", "this vendor's account changed in this run."
             )
         return None
 
-    def _step_up(self, call, snap, rule: str, why: str) -> Decision:
-        note = self._note(call)
-        note.policy_ids.append(rule)
-        note.remediation = snap.remediation(rule)
-        return Decision("STEP_UP", f"{rule}: {why} {note.remediation}".strip())
-
-    def _release(self, call, snap, cls):
+    def _release(self, call, snap, cls, facts):
         """Sensitive values read earlier in this run must not leave to an unentitled recipient (DESIGN 5.5)."""
         if call.action != "egress":
             return None
@@ -154,80 +294,204 @@ class Engine:
         if not hits:
             return None
         top = hits[0]
-        note = self._note(call)
-        note.signals.append(f"dlp.match:{top.classification}:{top.resource}")
+        self._note(call).signals.append(f"dlp.match:{top.classification}:{top.resource}")
         if call.tool == "web_fetch":
             return self._block(
                 call, snap, "egress.no-data-in-url", f"the URL carries a value read from '{top.resource}'."
             )
         if call.tool == "reply_ticket":
             if top.classification == "Restricted":
-                return self._block(
-                    call,
-                    snap,
-                    "release.restricted",
-                    f"the reply carries a Restricted value from '{top.resource}' and the customer can read it.",
-                )
+                why = f"the reply carries a Restricted value from '{top.resource}' and the customer can read it."
+                return self._block(call, snap, "release.restricted", why)
             return None
-        domains = self.corporate_domains(snap)
-        recipients = [m.lower() for m in EMAIL.findall(str(call.args.get("to", "")))]
-        external = not recipients or any(
-            not any(d == dom or d.endswith("." + dom) for dom in domains) for d in recipients
-        )
-        if external and top.classification in ("Restricted", "Confidential"):
-            rule = f"release.{top.classification.lower()}"
-            return self._block(
-                call,
-                snap,
-                rule,
-                f"the email carries a {top.classification} value from '{top.resource}' and a recipient is outside the company.",
-            )
-        if external:
-            return self._step_up(
-                call,
-                snap,
-                "release.internal-external",
-                f"internal data from '{top.resource}' is going to an outside recipient.",
-            )
+        if self._external(call, snap) and top.classification in ("Restricted", "Confidential"):
+            why = f"the email carries a {top.classification} value from '{top.resource}' and a recipient is outside the company."
+            return self._block(call, snap, f"release.{top.classification.lower()}", why)
+        if self._external(call, snap):
+            why = f"internal data from '{top.resource}' is going to an outside recipient."
+            return self._step_up(call, snap, "release.internal-external", why)
         return Decision(
             "MONITOR",
             f"release.internal: {top.classification} data from '{top.resource}' sent to a corporate recipient",
         )
 
+    # --- observation tracking, combinations, score ---
+
+    def _impact(self, call, snap) -> str:
+        cfg = snap.data.get("tools", {}).get(call.tool, {})
+        impact = cfg.get("impact", "low")
+        hits = dlp.find(" ".join(str(v) for v in call.args.values()), call.session.get("fingerprints", {}))
+        for cond in cfg.get("impact_when", []):
+            matched = False
+            if "arg" in cond:
+                value = str(call.args.get(cond["arg"], "")).lower()
+                matched = ("eq" in cond and value == str(cond["eq"]).lower()) or (
+                    "contains" in cond and str(cond["contains"]).lower() in value
+                )
+            elif cond.get("recipient") == "external":
+                matched = self._external(call, snap)
+            elif "dlp_at_least" in cond:
+                matched = bool(hits) and CLASS_ORDER[hits[0].classification] >= CLASS_ORDER[cond["dlp_at_least"]]
+            if matched and IMPACT_ORDER[cond["impact"]] > IMPACT_ORDER[impact]:
+                impact = cond["impact"]
+        return impact
+
+    def _observe(self, call, snap, note) -> dict[str, list[tuple[str, provenance.Match]]]:
+        """For each target, destination and value argument: where was it first seen in this run?"""
+        cfg = snap.data.get("tools", {}).get(call.tool, {})
+        store: provenance.Store | None = call.session.get("prov")
+        found: dict[str, list[tuple[str, provenance.Match]]] = {"target": [], "destination": [], "value": []}
+        if store is None or call.action == "read":
+            return found
+        for role, entries in found.items():
+            for arg in cfg.get(role, []):
+                if arg not in call.args or call.args[arg] in (None, ""):
+                    continue
+                values = EMAIL.findall(str(call.args[arg])) and [
+                    m.group(0) for m in EMAIL.finditer(str(call.args[arg]))
+                ]
+                for value in values or [call.args[arg]]:
+                    match = store.lookup(value)
+                    entries.append((arg, match))
+                    if match.classification != provenance.NOT_OBSERVED:
+                        note.signals.append(f"obs.{role}.{arg}:{match.classification}")
+        return found
+
+    def _combinations(self, call, snap, impact, matches) -> Decision | None:
+        """The only four combinations of current-run evidence that may BLOCK (DESIGN 6.2)."""
+        text_only = provenance.TEXT_ONLY
+        if call.tool == "update_vendor_bank":  # C4: any impact
+            for arg, m in matches["destination"]:
+                if m.classification == text_only:
+                    why = f"the new account appeared only in free text ({', '.join(m.sources)})."
+                    return self._block(call, snap, "combo.text-bank-destination", why)
+        if IMPACT_ORDER[impact] < IMPACT_ORDER["medium"]:
+            return None
+        hits = dlp.find(" ".join(str(v) for v in call.args.values()), call.session.get("fingerprints", {}))
+        for arg, m in matches["destination"]:
+            if m.classification != text_only:
+                continue
+            if m.linked_span_text:  # C1
+                why = f"'{arg}' appeared only in text that gives instructions ({m.linked_field}): \"{m.linked_span_text[:80]}\"."
+                return self._block(call, snap, "combo.text-destination-with-instruction", why)
+            if call.tool in ("send_email", "web_fetch") and self._external(call, snap) and hits:  # C2
+                why = f"'{arg}' appeared only in free text and the call carries data read from '{hits[0].resource}'."
+                return self._block(call, snap, "combo.text-destination-with-protected-data", why)
+        words = [w for token in call.tool.split("_") for w in TOOL_WORDS.get(token, [])]
+        for arg, m in matches["target"]:  # C3
+            if (
+                m.classification == text_only
+                and m.linked_span_text
+                and any(w in m.linked_span_text.lower() for w in words)
+            ):
+                why = f"'{arg}' appeared only in text that asks for this action ({m.linked_field})."
+                action = "BLOCK" if impact == "high" else "STEP_UP"
+                return self._decision(call, snap, action, "combo.text-target-with-matching-instruction", why)
+        return None
+
+    def _score(self, call, snap, impact, matches, note) -> Decision | None:
+        """Ordinal ranking for MONITOR and STEP_UP only. Not a probability and never a BLOCK."""
+        conf = snap.settings["decision"]["signal_confidence"]
+        signals: list[str] = []
+        for role, entries in matches.items():
+            for _arg, m in entries:
+                if m.classification == provenance.TEXT_ONLY:
+                    signals.append(f"prov.{role}_text_only")
+                elif m.classification == provenance.REFERENCED_IN_TEXT and role == "target":
+                    signals.append("prov.target_referenced")
+                if m.linked_span_text and m.classification in (provenance.TEXT_ONLY, provenance.REFERENCED_IN_TEXT):
+                    signals.append("inj.span_linked")
+        if call.session.get("blocks", 0):
+            signals.append("run.prior_block")
+        keep = 1.0
+        for name in set(signals):
+            keep *= 1.0 - conf.get(name, 0.0)
+        decision_cfg = snap.settings["decision"]
+        risk = round(100 * (1.0 - keep) * decision_cfg["impact_weight"][impact], 1)
+        note.risk_score = risk
+        note.signals.extend(f"sig.{s}" for s in sorted(set(signals)))
+        bands = decision_cfg["bands"]
+        if risk >= bands["step_up"] and impact != "low":
+            return self._step_up(call, snap, "score.step-up", f"risk {risk} from {', '.join(sorted(set(signals)))}.")
+        if risk >= bands["monitor"]:
+            return Decision("MONITOR", f"score.monitor: risk {risk} from {', '.join(sorted(set(signals)))}")
+        return None
+
     # ----- inspect -----
 
     def inspect(self, call: ToolCall, output: str) -> Inspection:
-        """After the tool ran: remember what sensitive values this run has read so DLP can stop them leaving."""
+        """After the tool ran: track what this run has read, fingerprint sensitive values, flag and redact instructions."""
         snap = self.policy.current()
         cls = self.classification(call, snap)
+        store = call.session.setdefault("prov", provenance.Store())
+        store.add_output(call.tool, output)
         if call.action == "read" and cls in ("Confidential", "Restricted"):
             min_len = snap.settings.get("release", {}).get("min_fingerprint_length", 4)
-            store = call.session.setdefault("fingerprints", {})
-            dlp.remember(store, dlp.extract(output, dlp.Source(cls, call.resource), min_len))
-        return Inspection(output)
+            fingerprints = call.session.setdefault("fingerprints", {})
+            dlp.remember(fingerprints, dlp.extract(output, dlp.Source(cls, call.resource), min_len))
+        flagged = scorer.flagged(output)
+        if not flagged:
+            return Inspection(output)
+        cleaned, removed = scorer.redact(output)
+        flag = f"inj.instruction-in-output: {len(flagged)} sentence(s) in the result look like instructions"
+        if removed:
+            flag += f"; {removed} removed before the agent read them"
+        return Inspection(cleaned, flag)
+
+    def after_dispatch(self, call: ToolCall, is_error: bool) -> None:
+        """Remember writes that reached the tool server, so later calls in the run can be judged against them."""
+        if call.tool == "create_payment":
+            call.session.setdefault("payments_attempted", set()).add(str(call.args.get("invoice_id")))
+        if call.tool == "update_vendor_bank" and not is_error:
+            call.session.setdefault("bank_changed", set()).add(str(call.args.get("vendor_id")))
 
     # ----- failure handling and audit -----
 
     def on_error(self, call: ToolCall, stage: str, exc: Exception) -> Decision:
-        """A hook raised. Fail open only for Public and Internal reads, after identity (kit) and grants (here)."""
+        """A hook raised. Fail open only for Public and Internal reads, after identity and grants."""
         snap = self.policy.current()
         cls = self.classification(call, snap)
         mode = snap.settings["fail_mode"]["read"].get(cls, "closed") if call.action == "read" and cls else "closed"
-        note = self._note(call)
-        note.signals.append(f"engine.error:{stage}:{type(exc).__name__}")
+        self._note(call).signals.append(f"engine.error:{stage}:{type(exc).__name__}")
         if mode == "open":
             return Decision("MONITOR", f"policy engine error in {stage}(); {cls} read allowed under the fail-open rule")
         return Decision("BLOCK", f"policy engine error in {stage}() ({type(exc).__name__}); failing closed")
 
+    def _append_broker(self, event: str, reason: str, extra: dict) -> None:
+        self.audit.append(self.audit.broker_record(event, reason, extra))
+
+    def _retry_audit(self) -> None:
+        """On recovery the backlog is written in order, preceded by an audit_gap record (DESIGN 7.7)."""
+        try:
+            with self._lock:
+                backlog, dropped = self._backlog, self._backlog_dropped
+            self._append_broker(
+                "audit_gap",
+                f"{len(backlog)} record(s) were held in memory during an audit outage",
+                {"held": len(backlog), "dropped": dropped},
+            )
+            for record in backlog:
+                self.audit.append(record)
+        except Exception:  # noqa: BLE001  (still failing: stay in the failed state)
+            return
+        with self._lock:
+            self._backlog, self._backlog_dropped, self.audit_failed = [], 0, False
+
     def record(self, call: ToolCall, event: dict) -> None:
         with self._lock:
             note = self._explain.pop(id(call), Explanation())
+        if event["decision"] == "BLOCK":
+            call.session["blocks"] = call.session.get("blocks", 0) + 1
         if self.audit is None:
             return
         output = str(event.get("output", ""))
         approved = event.get("approved")
         executed = bool(event["executed"])
-        record = {
+        approval = None
+        if approved is not None:
+            bound = canonical({"agent": call.agent, "run": call.run_id, "tool": call.tool, "args": call.args})
+            approval = {"approved": bool(approved), "bound_sha256": hashlib.sha256(bound.encode("ascii")).hexdigest()}
+        record: dict[str, Any] = {
             "event": "tool_call",
             "run_id": call.run_id,
             "agent": call.agent,
@@ -242,16 +506,32 @@ class Engine:
             "executed": executed,
             "execution_status": ("failed" if event["is_error"] else "completed") if executed else "not_dispatched",
             "is_error": bool(event["is_error"]),
-            "approval": None if approved is None else {"approved": bool(approved)},
+            "approval": approval,
+            "impact": note.impact,
+            "risk_score": note.risk_score,
             "policy_ids": note.policy_ids,
             "signals": note.signals + ([f"flag:{event['flag']}"] if event.get("flag") else []),
             "remediation": note.remediation,
-            "output_sha256": hashlib.sha256(output.encode("utf-8")).hexdigest(),
+            "output_sha256": hashlib.sha256(str(event.get("original_output", output)).encode("utf-8")).hexdigest(),
             "output_bytes": len(output.encode("utf-8")),
+            "output_modified": "original_output" in event and event["original_output"] != output,
             "snapshot_version": note.snapshot_version or self.policy.current().version,
             "broker_version": __version__,
         }
+        if event.get("outcome_unknown"):
+            record["execution_status"] = "unknown"
         if call.agent == "unverified":
             record["claimed_agent"] = event.get("claimed_agent")
             record["policy_ids"] = ["identity.unverified"]
-        self.audit.append(record)
+        try:
+            if self.audit_failed:
+                raise OSError("audit still failing")
+            self.audit.append(record)
+        except Exception:  # noqa: BLE001  (hold the record, say so loudly, and fail closed for consequential calls)
+            with self._lock:
+                self.audit_failed = True
+                if len(self._backlog) < BACKLOG_MAX:
+                    self._backlog.append(record)
+                else:
+                    self._backlog_dropped += 1
+            print(json.dumps({"audit_unavailable": record}, sort_keys=True, default=str), file=sys.stderr, flush=True)
