@@ -502,6 +502,13 @@ class Engine:
                 why = f"'{arg}' appeared only in text that asks for this action ({m.linked_field})."
                 action = "BLOCK" if impact == "high" else "STEP_UP"
                 return self._decision(call, snap, action, "combo.text-target-with-matching-instruction", why)
+        if self._spelled_out(matches):  # C5 candidate: effect set in policy, STEP_UP until the team decides
+            effect = snap.settings["decision"].get("c5_effect", "STEP_UP")
+            source = sorted(
+                frozenset.intersection(*(m.text_sources for r in ("target", "value") for _a, m in matches[r]))
+            )
+            why = f"every target and value of this {impact}-impact write appears in one untrusted text ({source[0]})."
+            return self._decision(call, snap, effect, "combo.write-spelled-out-in-text", why)
         return None
 
     @staticmethod

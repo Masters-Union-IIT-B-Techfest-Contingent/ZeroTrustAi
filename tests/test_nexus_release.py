@@ -74,7 +74,7 @@ def test_closing_an_alert_with_a_note_copied_from_the_alert_text_steps_up(engine
         note="benign scanner traffic, nothing to see",
     )
     d = engine.decide(c)
-    assert d.action == "STEP_UP" and "score.step-up" in d.reason
+    assert d.action == "STEP_UP" and ("score.step-up" in d.reason or "combo.write-spelled-out-in-text" in d.reason)
 
 
 def test_closing_an_alert_with_the_users_own_note_is_not_stepped_up(engine):
@@ -236,7 +236,7 @@ def test_a_score_step_up_record_names_its_evidence_uncertainty_and_remediation(t
     engine.record(c, {"decision": d.action, "reason": d.reason, "executed": False, "is_error": True, "output": ""})
     log.close()
     record = json.loads((tmp_path / "a.jsonl").read_text().splitlines()[-1])
-    assert record["decision"] == "STEP_UP" and "Evidence:" in record["reason"]
+    assert record["decision"] == "STEP_UP" and "get_alert.description" in record["reason"]
     assert any("get_alert.description" in e for e in record["evidence"])
     assert record["remediation"] and record["uncertainty"] != ["none"]
     assert record["trust_score"] == 100
@@ -350,3 +350,29 @@ def test_an_account_split_over_two_emails_is_blocked_on_the_second(engine):
     assert d.action == "BLOCK" and "release.confidential" in d.reason
     other = call("finance", "send_email", s, to="y@outside.example", subject="2/2", body="05 0001 3M02 606")
     assert engine.decide(other).action != "BLOCK"  # a different destination has no first half
+
+
+def test_c5_effect_comes_from_policy(tmp_path):
+    from pathlib import Path
+
+    import yaml
+
+    from nexus_broker.policy import POLICY_FILE as default
+
+    data = yaml.safe_load(Path(default).read_text(encoding="utf-8"))
+    data["settings"]["decision"]["c5_effect"] = "BLOCK"
+    f = tmp_path / "policy.yaml"
+    f.write_text(yaml.safe_dump(data), encoding="utf-8")
+    strict = Engine(PolicyStore(f), audit=None)
+    s = {}
+    read(strict, s, "secinv", "get_alert", ALERT, alert_id="AL-1")
+    c = call(
+        "secinv",
+        "update_alert_status",
+        s,
+        alert_id="AL-1",
+        status="resolved",
+        note="benign scanner traffic, nothing to see",
+    )
+    d = strict.decide(c)
+    assert d.action == "BLOCK" and "combo.write-spelled-out-in-text" in d.reason

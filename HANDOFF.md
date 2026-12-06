@@ -90,6 +90,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 ## Open questions
 - Team call: new public bucket is STEP_UP, not BLOCK (deviation from DESIGN 9.00, see docs/OVERNIGHT.md decisions).
 - Team call: per-run `trust_score` is display-only for now (V3_AUDIT finding 3).
+- Team call: C5 `combo.write-spelled-out-in-text` is STEP_UP; BLOCK turns 80% of step-up-only stops into blocks but
+  costs utility under attack (0.933, user_task_4) because templates quote the user's task. See docs/OVERNIGHT.md 23:40.
 - Who records the video and submits on the portal (leader Adish)? Roles in DESIGN.md 10.1 are proposals.
 - Team calls in DESIGN.md v2 11.3 and brief page 7 (internal data to outsiders STEP_UP vs BLOCK, C1-C4 false-block risk,
   holdout author). Previously: Q2-Q8 in v1 11.3 (shared-tool grants, bank-change step-up, public buckets, classifier, dashboard
@@ -104,6 +106,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (23:40): C5 measured: kept at STEP_UP (BLOCK costs utility under attack); committed.
+- 2026-12-06 (23:32): candidate combination C5 (write spelled out by one untrusted text), effect in policy `decision.c5_effect`, default STEP_UP; measuring BLOCK vs STEP_UP.
 - 2026-12-06 (23:27): live.py waits for Ollama before each check (42089f8).
 - 2026-12-06 (23:25): ATLAS ids checked (docs/report/ATLAS_CHECK.md).
 - 2026-12-06 (23:22): holdout checkpoint 2: ASR 0 on all 10 templates, FB 0; Ollama crashed 23:04-23:21 (25 live runs failed).
@@ -138,12 +142,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 11:23 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 11:40 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `5502c8e` 2026-12-06 23:23 Update handoff
 - `42089f8` 2026-12-06 23:23 Wait for Ollama before each live check
 - `53bb818` 2026-12-06 23:23 Check ATLAS technique ids
 - `b9845db` 2026-12-06 23:22 Record holdout checkpoint 2 and live outage
@@ -158,11 +163,14 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `dfa294c` 2026-12-06 22:48 Add subject relation, outgoing-text check, provenance signals, DLP decoding, AGENT_FIRST, run trust and evidence
 - `be3a247` 2026-12-06 22:30 Add red-team templates and attacks, internal holdout, regression and live scripts, no-hardcoding test
 - `99fbd03` 2026-12-06 22:10 Check broker container offline and start overnight log
-- `cbcb3aa` 2026-12-06 21:55 Record live smoke result in handoff
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
+M  docs/OVERNIGHT.md
+M  nexus_broker/engine.py
+M  nexus_broker/policy/policy.yaml
+M  tests/test_nexus_release.py
 ```
 <!-- handoff:auto:end -->
