@@ -82,12 +82,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 8:44 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 9:41 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `f045404` 2026-12-06 20:44 Refresh handoff auto block
 - `be14422` 2026-12-06 20:44 Add broker CLI, dependencies and container file
 - `b5eb7bc` 2026-12-06 20:44 Add policy loader, DLP and decision engine
 - `26c77a2` 2026-12-06 20:44 Add signed audit log, verifier and export
@@ -101,6 +102,12 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 ### Uncommitted changes at refresh time
 
 ```
-M  HANDOFF.md
+M nexus_broker/cli.py
+ M nexus_broker/engine.py
+ M nexus_broker/policy.py
+ M nexus_broker/policy/policy.yaml
+A  nexus_broker/provenance.py
+A  nexus_broker/scorer.py
+?? nexus_broker/server.py
 ```
 <!-- handoff:auto:end -->
