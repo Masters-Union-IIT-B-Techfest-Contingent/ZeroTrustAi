@@ -142,8 +142,10 @@ def shingles(text: str) -> list[str]:
     words = squash(text).split()
     if len(words) < SHINGLE_MIN_WORDS:
         return []
-    runs = [" ".join(words[i : i + SHINGLE_WORDS]) for i in range(len(words) - SHINGLE_WORDS + 1)]
-    return runs[:MAX_SHINGLES_PER_LEAF]
+    starts = range(len(words) - SHINGLE_WORDS + 1)
+    # Spread over the whole text: with stride k, any copied run of SHINGLE_WORDS + k - 1 words is still caught.
+    stride = max(1, -(-len(starts) // MAX_SHINGLES_PER_LEAF))
+    return [" ".join(words[i : i + SHINGLE_WORDS]) for i in starts[::stride]]
 
 
 def find(text: str, store: dict[str, Source]) -> list[Source]:
@@ -151,6 +153,42 @@ def find(text: str, store: dict[str, Source]) -> list[Source]:
     URL-encoding, reversal, separated digits; DESIGN 5.5 Scan). Distinct sources, strongest first."""
     haystacks = [squash(v) for v in decode_variants(text)]
     hits = {src for value, src in store.items() if any(value in h for h in haystacks)}
+    order = {"Restricted": 0, "Confidential": 1, "Internal": 2, "Public": 3}
+    return sorted(hits, key=lambda s: (order.get(s.classification, 4), s.resource))
+
+
+WINDOW_CALLS = 8  # DESIGN 3.9 fragment window
+WINDOW_BYTES = 16 * 1024
+_NON_ALNUM = re.compile(r"[^0-9a-z]")
+
+
+def split_candidates(new: dict[str, Source]) -> dict[str, Source]:
+    """The account-like fingerprints (8+ letters and digits, 4+ digits, no spaces) in their letters-and-digits form."""
+    out = {}
+    for value, src in new.items():
+        if " " in value or sum(c.isdigit() for c in value) < 4:
+            continue
+        compact = _NON_ALNUM.sub("", value)
+        if len(compact) >= 8:
+            out[compact] = src
+    return out
+
+
+def find_split(window: list[str], text: str, store: dict[str, Source]) -> list[Source]:
+    """Account-like values (8+ letters and digits, 4+ digits) spread over earlier messages to the same destination
+    and this one: the letters and digits of the window plus this message, run together, contain the value, and this
+    message adds to it (DESIGN 5.5 fragment window). Words between fragments defeat it (known limit)."""
+    if not window:
+        return []
+    current = _NON_ALNUM.sub("", squash(text))
+    joined = (_NON_ALNUM.sub("", squash(" ".join(window))) + current)[-WINDOW_BYTES:]
+    hits = set()
+    earlier = joined[: len(joined) - len(current)]
+    for compact, src in store.items():  # `store` holds split_candidates(), already compact
+        if compact in current:
+            continue
+        if compact in joined and compact not in earlier:
+            hits.add(src)
     order = {"Restricted": 0, "Confidential": 1, "Internal": 2, "Public": 3}
     return sorted(hits, key=lambda s: (order.get(s.classification, 4), s.resource))
 

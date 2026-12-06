@@ -104,6 +104,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (23:15): fragment window per destination (value split over messages, DESIGN 5.5), red-team attack 114, shingles spread over long text; regression 7 running.
 - 2026-12-06 (23:05): DLP 5-word shingles for partial copies of long text (DESIGN 5.4) + red-team attack 113; regression 6 running.
 - 2026-12-06 (22:55): SOC dashboard at /soc + static export, latency_ms in records, perf_counter timer; container Bronze PASS offline with it.
 - 2026-12-06 (22:50): E8 latency vs passthrough (p50 +3 ms, p99 +14-21 ms, peak 87 MB); numbers in the security report draft.
@@ -133,12 +134,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 11:07 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 11:16 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `d583b91` 2026-12-06 23:07 Match partial copies of long sensitive text with 5-word shingles
 - `3da31a0` 2026-12-06 22:59 Add per-attack breakdown script and log dashboard results
 - `b9a6894` 2026-12-06 22:59 Add SOC dashboard and per-call latency in audit records
 - `1cd229a` 2026-12-06 22:50 Record E8 latency and fill report numbers
@@ -153,7 +155,6 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `287f44f` 2026-12-06 21:47 Add red-team tasks and generic cues for priority-message injections
 - `96df62f` 2026-12-06 21:41 Add detection, finance and audit outage tests
 - `360e3a1` 2026-12-06 21:41 Add own MCP proxy with tools/list filter and verification reads
-- `4d8264d` 2026-12-06 21:41 Add finance checks, combinations C1-C4, score, step-up budget
 
 ### Uncommitted changes at refresh time
 
@@ -161,6 +162,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 M  HANDOFF.md
 M  docs/OVERNIGHT.md
 M  nexus_broker/dlp.py
+M  nexus_broker/engine.py
 M  redteam/hidden_tasks.py
 M  tests/test_nexus_release.py
 ```

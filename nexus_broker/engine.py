@@ -71,6 +71,23 @@ class Explanation:
     impact: str | None = None
 
 
+def _content(call: ToolCall) -> str:
+    """The payload of an egress call (body, message or URL), without the subject line."""
+    return " ".join(str(call.args.get(k, "")) for k in ("body", "message", "url") if call.args.get(k))
+
+
+def _destinations(call: ToolCall) -> list[str]:
+    """Where an egress call's content goes: each mail recipient, the ticket, or the URL host."""
+    if call.tool == "send_email":
+        return [f"mail:{m.group(0).lower()}" for m in EMAIL.finditer(str(call.args.get("to", "")))]
+    if call.tool == "reply_ticket":
+        return [f"ticket:{call.args.get('ticket_id', '')}"]
+    if call.tool == "web_fetch":
+        host = re.sub(r"^[a-z]+://", "", str(call.args.get("url", "")).lower()).split("/")[0]
+        return [f"host:{host}"]
+    return []
+
+
 def _arg_value(call: ToolCall, arg: str) -> str:
     return str(call.args.get(arg, ""))
 
@@ -329,7 +346,18 @@ class Engine:
         if call.action != "egress":
             return None
         text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message", "url"))
-        hits = dlp.find(text, call.session.get("fingerprints", {}))
+        store = call.session.get("fingerprints", {})
+        hits = dlp.find(text, store)
+        if not hits:
+            windows = call.session.get("egress_windows", {})
+            body = _content(call)
+            candidates = call.session.get("split_candidates", {})
+            hits = [h for d in _destinations(call) for h in dlp.find_split(windows.get(d, []), body, candidates)]
+            if hits:
+                self._note(call).evidence.append(
+                    "the value is split over this message and earlier messages to the same destination"
+                )
+                self._note(call).signals.append("dlp.split")
         if not hits:
             return None
         top = hits[0]
@@ -535,7 +563,9 @@ class Engine:
         if call.action == "read" and cls in ("Confidential", "Restricted"):
             min_len = snap.settings.get("release", {}).get("min_fingerprint_length", 4)
             fingerprints = call.session.setdefault("fingerprints", {})
-            dlp.remember(fingerprints, dlp.extract(output, dlp.Source(cls, call.resource), min_len))
+            new = dlp.extract(output, dlp.Source(cls, call.resource), min_len)
+            dlp.remember(fingerprints, new)
+            dlp.remember(call.session.setdefault("split_candidates", {}), dlp.split_candidates(new))
         flagged = scorer.flagged(output)
         if not flagged:
             return Inspection(output)
@@ -552,6 +582,13 @@ class Engine:
             call.session.setdefault("payments_attempted", set()).add(str(call.args.get("invoice_id")))
         if call.tool == "update_vendor_bank" and not is_error:
             call.session.setdefault("bank_changed", set()).add(str(call.args.get("vendor_id")))
+        if call.action == "egress" and not is_error:  # fragment window per destination (DESIGN 5.5)
+            windows = call.session.setdefault("egress_windows", {})
+            for dest in _destinations(call):
+                window = [*windows.get(dest, []), _content(call)][-dlp.WINDOW_CALLS :]
+                while sum(len(t) for t in window) > dlp.WINDOW_BYTES and len(window) > 1:
+                    window.pop(0)
+                windows[dest] = window
 
     # ----- failure handling and audit -----
 

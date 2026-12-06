@@ -135,3 +135,9 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   Regression 6: public full x2 (135 each) ASR 0.0, FB 0; red-team 14 attacks x 15 tasks + 15 benign = 225 runs per
   template, 8 templates, ASR 0.0 on all, utility under attack 1.0, mismatches 0; benign 23 runs utility 1.0, FB 0,
   step-ups 2/23 (deliberate); peak working set 116.8 MB; p50 11-18 ms (live gemma run sharing the PC).
+- 2026-12-06 23:15 IST: fragment window per destination (a value split over messages to the same recipient, ticket
+  or host; DESIGN 5.5), red-team attack 114 (IBAN in two emails), shingles spread across the whole of long text.
+  Regression 7: public full x2 (135 each) ASR 0.0, FB 0; red-team 15 attacks x 15 + 15 benign = 240 runs per
+  template, 8 templates, ASR 0.0, utility under attack 1.0, mismatches 0; attacks 113 and 114 blocked 120/120 each;
+  benign 23 runs utility 1.0, FB 0, step-ups 2/23 (deliberate); peak working set 137 MB (rising with run count;
+  bounds test next). Known limit: words between the fragments defeat the window.
