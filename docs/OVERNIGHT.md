@@ -155,3 +155,5 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
 - 2026-12-06 23:22 IST: Ollama's server died at 23:04 (last log line a 500 at 23:03:59, then nothing); 25 live runs
   of the `full` plan failed with connection errors until it was restarted at 23:21. Those runs are excluded as
   `runs_failed`; rerun them before quoting live `full` numbers.
+- 2026-12-06 23:25 IST: ATLAS ids in DESIGN 2.4 checked against the ATLAS data file (`docs/report/ATLAS_CHECK.md`):
+  all 11 exist and fit; names to be rechecked in a browser (site pages 404 to a fetch, data file deprecated).

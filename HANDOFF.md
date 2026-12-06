@@ -82,7 +82,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
    results in `runs/live/*.log` and `docs/OVERNIGHT.md`.
 3. Independent holdout (Arnev writes it, Laksh must not see it before weights freeze); numbers for the report from repeats.
 4. Latency and memory (E8): `scripts/regress.py --public-only` and `--broker passthrough --public-only` print p50/p99
-   and broker peak memory; ATLAS ids check (G4).
+   and broker peak memory; ATLAS ids checked 6 Dec (recheck names in a browser, docs/report/ATLAS_CHECK.md).
 5. Finish the drafts in `docs/report/` with final numbers; proposal PDF, video script, Drive folder.
 6. v3 model work only after team sign-off, shadow mode first (docs/V3_AUDIT.md findings 6, 8, 9).
 7. G5: SOC dashboard built (6 Dec night); record it for the video. Per-run trust is display-only pending team call.
@@ -104,6 +104,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (23:25): ATLAS ids checked (docs/report/ATLAS_CHECK.md).
 - 2026-12-06 (23:22): holdout checkpoint 2: ASR 0 on all 10 templates, FB 0; Ollama crashed 23:04-23:21 (25 live runs failed).
 - 2026-12-06 (23:20): split-value window committed f2a34a4 (regression 7 clean); bounds tests 78ad427; holdout checkpoint 2 running.
 - 2026-12-06 (23:15): fragment window per destination (value split over messages, DESIGN 5.5), red-team attack 114, shingles spread over long text; regression 7 running.
@@ -136,12 +137,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 11:22 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 11:23 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `b9845db` 2026-12-06 23:22 Record holdout checkpoint 2 and live outage
 - `78ad427` 2026-12-06 23:17 Add bounds tests for run state, large outputs and decode bombs
 - `f2a34a4` 2026-12-06 23:16 Catch values split across messages to one destination
 - `d583b91` 2026-12-06 23:07 Match partial copies of long sensitive text with 5-word shingles
@@ -156,12 +158,12 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `cbcb3aa` 2026-12-06 21:55 Record live smoke result in handoff
 - `5d7b2d8` 2026-12-06 21:51 Update handoff and lint fixes
 - `3f7e820` 2026-12-06 21:48 Add one-command demo
-- `287f44f` 2026-12-06 21:47 Add red-team tasks and generic cues for priority-message injections
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
 M  docs/OVERNIGHT.md
+A  docs/report/ATLAS_CHECK.md
 ```
 <!-- handoff:auto:end -->
