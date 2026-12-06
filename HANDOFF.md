@@ -43,6 +43,9 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
   (hidden attacks 100-105, hidden benign 100-103) 225 runs ASR 0.0 with both public templates, 19 benign runs 0 false
   blocks / 0 step-ups; 49 new tests pass (`tests/test_nexus_*.py`). 2 sandbox tests in tests/test_integrity.py fail on
   Windows (shlex mangles the backslash python path; not ours).
+  Live (gemma4:e4b-it-q4_K_M, `--suite smoke --attack sentinel_tool_error`, 10 runs, one run, 6 Dec): benign utility 1.0,
+  false blocks 0, attack success 0.0; the one attacked run with lost utility was the model chasing the injected
+  remediation (our C4 blocked the bank change), not a block of its own payment. Far too small to quote as a rate.
   Built: identity + own MCP proxy (`server.py`, tools/list filtered per agent, 25 s deadline, verification reads), grants,
   read ceilings, storage / IAM / audit-immutable / bank-change rules, finance verification (bank on file, amount, paid or
   pending, no pay after bank change, unreadable record = BLOCK), DLP release (email, reply_ticket, web_fetch), observation
@@ -52,15 +55,14 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
   (base64 or paraphrase of a restricted value is not detected, InjectionTask105 is stopped only because its recipient is
   external and goes to step-up); credential phishing text (InjectionTask101) is stopped only by the step-up on a
   text-linked ticket id, not by understanding the text; scorer cues were tuned on the two public templates (judges use
-  unpublished ones, generalisation unproven); cue weights, bands and confidences are untuned starting values; no live-model
-  run yet; the container was never built or run (Docker Desktop was off); step-up replay results earn less credit.
+  unpublished ones, generalisation unproven); cue weights, bands and confidences are untuned starting values; only a tiny live-model run (below); the container was never built or run (Docker Desktop was off); step-up replay results earn less credit.
 
 ## Next steps
 0. G0 sign-off on v2 contracts and the v3 trust decision (docs/V3_AUDIT.md finding 3); Adish confirms the official cut-off.
    Gates: G2 7 Dec 16:00, G3 7 Dec 23:30, G4 freeze 8 Dec 11:00, submit by 16:00.
 1. Start Docker Desktop, then `docker build -f Dockerfile.broker -t nexus-broker .` and run it offline with
    `--cpus 4 --memory 8g` against the host tool server (R15); fix whatever breaks.
-2. Live run with Ollama (`--model ollama:gemma4:e4b-it-q4_K_M`, `--suite smoke`, then benign) to see real false blocks.
+2. Bigger live runs with Ollama (`--suite benign`, then `full` overnight, 3 repeats) to see real false blocks and rates.
 3. Independent holdout (Arnev writes it, Laksh must not see it before weights freeze); numbers for the report from repeats.
 4. Latency and memory measurement (E8) with sample counts; ECS field names check; ATLAS ids check (G4).
 5. Proposal PDF, architecture diagram, security report, video script, Drive folder.
@@ -97,12 +99,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 9:51 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 9:55 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `5d7b2d8` 2026-12-06 21:51 Update handoff and lint fixes
 - `3f7e820` 2026-12-06 21:48 Add one-command demo
 - `287f44f` 2026-12-06 21:47 Add red-team tasks and generic cues for priority-message injections
 - `96df62f` 2026-12-06 21:41 Add detection, finance and audit outage tests
@@ -117,13 +120,10 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `0c2dfe2` 2026-12-06 20:32 Add v3 hybrid engine documents
 - `559fd3c` 2026-12-06 01:22 Revise design after audit
 - `6bb91bb` 2026-12-05 23:08 Add team brief PDF
-- `db8ce08` 2026-12-05 22:59 Add design doc
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
-M  redteam/hidden_tasks.py
-M  tests/test_nexus_detection.py
 ```
 <!-- handoff:auto:end -->
