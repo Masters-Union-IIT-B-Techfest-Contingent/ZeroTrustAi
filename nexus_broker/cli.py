@@ -32,22 +32,15 @@ def serve(upstream: str, host: str, port: int, approver_url: str, audit_log: str
     from nexus_broker.audit.log import AuditLog
     from nexus_broker.engine import Engine
     from nexus_broker.policy import POLICY_FILE, PolicyStore
+    from nexus_broker.server import build_server
     from sentinel_sandbox import credentials
-    from sentinel_sandbox.broker_kit import build_broker, serve_broker
+    from sentinel_sandbox.broker_kit import serve_broker
 
     token = credentials.broker_token()
     store = PolicyStore(policy_file or POLICY_FILE)
     log = AuditLog(audit_log, token)
     engine = Engine(store, log)
-    server = build_broker(
-        upstream,
-        token,
-        engine.decide,
-        engine.inspect,
-        approver_url or None,
-        on_error=engine.on_error,
-        record=engine.record,
-    )
+    server = build_server(upstream, token, engine, approver_url or None)
     click.echo(f"nexus broker {__version__}  http://{host}:{port}/mcp -> {upstream}")
     click.echo(f"policy {store.current().version}  audit {log.path}  signing key {log.kid}")
     try:

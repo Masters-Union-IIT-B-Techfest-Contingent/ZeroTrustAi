@@ -88,6 +88,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `4d8264d` 2026-12-06 21:41 Add finance checks, combinations C1-C4, score, step-up budget
 - `6fdaafa` 2026-12-06 21:41 Add injection scorer and observation tracking
 - `f045404` 2026-12-06 20:44 Refresh handoff auto block
 - `be14422` 2026-12-06 20:44 Add broker CLI, dependencies and container file
@@ -103,10 +104,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 ### Uncommitted changes at refresh time
 
 ```
-M nexus_broker/cli.py
-M  nexus_broker/engine.py
-M  nexus_broker/policy.py
-M  nexus_broker/policy/policy.yaml
-?? nexus_broker/server.py
+M  nexus_broker/cli.py
+A  nexus_broker/server.py
 ```
 <!-- handoff:auto:end -->
