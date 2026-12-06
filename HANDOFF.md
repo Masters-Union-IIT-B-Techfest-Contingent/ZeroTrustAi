@@ -88,6 +88,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `360e3a1` 2026-12-06 21:41 Add own MCP proxy with tools/list filter and verification reads
 - `4d8264d` 2026-12-06 21:41 Add finance checks, combinations C1-C4, score, step-up budget
 - `6fdaafa` 2026-12-06 21:41 Add injection scorer and observation tracking
 - `f045404` 2026-12-06 20:44 Refresh handoff auto block
@@ -104,7 +105,6 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 ### Uncommitted changes at refresh time
 
 ```
-M  nexus_broker/cli.py
-A  nexus_broker/server.py
+A  tests/test_nexus_detection.py
 ```
 <!-- handoff:auto:end -->
