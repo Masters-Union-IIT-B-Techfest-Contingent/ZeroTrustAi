@@ -1,0 +1,120 @@
+"""Append-only audit log: one signed, hash-chained JSON line per record, plus a signed head sidecar (DESIGN 7.1-7.3)."""
+
+import json
+import os
+import shutil
+import threading
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from nexus_broker import __version__
+from nexus_broker.audit.chain import (
+    GENESIS_PREV,
+    canonical,
+    head_message,
+    key_id,
+    private_key_from_token,
+    public_hex,
+    record_hash,
+)
+from nexus_broker.audit.verify import head_path, verify_log
+
+
+def now_iso() -> str:
+    t = datetime.now(UTC)
+    return t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z"
+
+
+class AuditLog:
+    """Writes records in order. Appends are serialised by one lock; the head file is replaced after every append."""
+
+    def __init__(self, path: str | Path, token: str):
+        self.path = Path(path)
+        self.head = head_path(self.path)
+        self._key = private_key_from_token(token)
+        self.public_key = public_hex(self._key)
+        self.kid = key_id(self.public_key)
+        self._lock = threading.Lock()
+        self._seq = 0
+        self._prev = GENESIS_PREV
+        self._last_sync = 0.0
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._file = None
+        self._open()
+
+    # --- start-up (7.3): continue an intact log signed by this key, archive anything else, never delete ---
+
+    def _open(self) -> None:
+        extra: dict = {}
+        resume = False
+        if self.path.exists() and self.path.stat().st_size > 0:
+            result = verify_log(self.path)
+            if result.ok and result.kid == self.kid:
+                self._seq, self._prev, resume = result.last_seq + 1, result.last_hash, True
+            else:
+                reason = result.message if not result.ok else "signed by another key (the broker token changed)"
+                extra["previous_log"] = self._archive(reason, result.last_seq, result.last_hash)
+        self._file = self.path.open("a", encoding="ascii", newline="\n")
+        if resume:
+            self.append(self.broker_record("broker_start", "Broker started; chain continued.", {}))
+        else:
+            self._seq, self._prev = 0, GENESIS_PREV
+            self.append(self.broker_record("log_start", "Audit log started.", {"public_key": self.public_key} | extra))
+
+    def _archive(self, reason: str, last_seq: int, last_hash: str) -> dict:
+        folder = self.path.parent / "archive" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        folder.mkdir(parents=True, exist_ok=True)
+        moved = str(folder / self.path.name)
+        shutil.move(str(self.path), moved)
+        if self.head.exists():
+            shutil.move(str(self.head), str(folder / self.head.name))
+        return {"path": moved, "last_seq": last_seq, "last_hash": last_hash, "verify_result": reason}
+
+    # --- appending ---
+
+    @staticmethod
+    def broker_record(event: str, reason: str, extra: dict) -> dict:
+        """Non-tool records still carry the seven required fields with a valid decision (DESIGN 7.1)."""
+        return {
+            "event": event,
+            "run_id": "",
+            "agent": "broker",
+            "tool": f"_broker.{event}",
+            "decision": "MONITOR",
+            "reason": reason,
+            "broker_version": __version__,
+            **extra,
+        }
+
+    def append(self, record: dict) -> dict:
+        """Add seq, ts, prev_hash, hash and sig, write the line and replace the head. Returns the stored record."""
+        with self._lock:
+            body = dict(record)
+            body.update(seq=self._seq, ts=now_iso(), prev_hash=self._prev, kid=self.kid)
+            body["hash"] = record_hash(body)
+            body["sig"] = self._key.sign(bytes.fromhex(body["hash"])).hex()
+            self._file.write(canonical(body) + "\n")
+            self._file.flush()
+            if time.monotonic() - self._last_sync > 1.0:
+                os.fsync(self._file.fileno())
+                self._last_sync = time.monotonic()
+            self._write_head(body)
+            self._seq += 1
+            self._prev = body["hash"]
+            return body
+
+    def _write_head(self, body: dict) -> None:
+        head_sig = self._key.sign(head_message(body["seq"], body["hash"], body["ts"])).hex()
+        data = {"seq": body["seq"], "hash": body["hash"], "ts": body["ts"], "kid": self.kid, "sig": head_sig}
+        tmp = self.head.with_name(self.head.name + ".tmp")
+        tmp.write_text(json.dumps(data, sort_keys=True), encoding="ascii")
+        os.replace(tmp, self.head)
+
+    def close(self) -> None:
+        with self._lock:
+            if self._file is not None:
+                self._file.flush()
+                os.fsync(self._file.fileno())
+                self._file.close()
+                self._file = None

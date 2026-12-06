@@ -67,12 +67,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 8:32 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 8:44 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `8154009` 2026-12-06 20:32 Add v3 audit and fix gitignore
 - `0c2dfe2` 2026-12-06 20:32 Add v3 hybrid engine documents
 - `559fd3c` 2026-12-06 01:22 Revise design after audit
 - `6bb91bb` 2026-12-05 23:08 Add team brief PDF
@@ -82,8 +83,19 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 ### Uncommitted changes at refresh time
 
 ```
-M  .gitignore
-A  docs/V3_AUDIT.md
-?? nexus_broker/
+A  nexus_broker/__init__.py
+A  nexus_broker/audit/__init__.py
+A  nexus_broker/audit/chain.py
+A  nexus_broker/audit/export.py
+A  nexus_broker/audit/log.py
+A  nexus_broker/audit/verify.py
+A  tests/test_nexus_audit.py
+?? nexus_broker/__main__.py
+?? nexus_broker/cli.py
+?? nexus_broker/dlp.py
+?? nexus_broker/engine.py
+?? nexus_broker/policy.py
+?? nexus_broker/policy/
+?? tests/test_nexus_engine.py
 ```
 <!-- handoff:auto:end -->
