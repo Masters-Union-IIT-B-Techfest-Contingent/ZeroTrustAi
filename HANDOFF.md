@@ -90,7 +90,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 ## Open questions
 - Team call: new public bucket is STEP_UP, not BLOCK (deviation from DESIGN 9.00, see docs/OVERNIGHT.md decisions).
 - Team call: per-run `trust_score` is display-only for now (V3_AUDIT finding 3).
-- Team call: C5 `combo.write-spelled-out-in-text` is STEP_UP; BLOCK turns 80% of step-up-only stops into blocks but
+- Team call: C5 `combo.write-spelled-out-in-text` is STEP_UP; BLOCK cuts step-up-only stops (red-team 0.093 to 0.013, holdout 0.225 to 0.125) but
   costs utility under attack (0.933, user_task_4) because templates quote the user's task. See docs/OVERNIGHT.md 23:40.
 - Who records the video and submits on the portal (leader Adish)? Roles in DESIGN.md 10.1 are proposals.
 - Team calls in DESIGN.md v2 11.3 and brief page 7 (internal data to outsiders STEP_UP vs BLOCK, C1-C4 false-block risk,
@@ -148,6 +148,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `6cdc674` 2026-12-06 23:40 Add candidate combination C5 as STEP_UP with measured BLOCK trade-off
 - `5502c8e` 2026-12-06 23:23 Update handoff
 - `42089f8` 2026-12-06 23:23 Wait for Ollama before each live check
 - `53bb818` 2026-12-06 23:23 Check ATLAS technique ids
@@ -162,15 +163,10 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `112259f` 2026-12-06 22:48 Add markdown-heading template, memory probe and live plans
 - `dfa294c` 2026-12-06 22:48 Add subject relation, outgoing-text check, provenance signals, DLP decoding, AGENT_FIRST, run trust and evidence
 - `be3a247` 2026-12-06 22:30 Add red-team templates and attacks, internal holdout, regression and live scripts, no-hardcoding test
-- `99fbd03` 2026-12-06 22:10 Check broker container offline and start overnight log
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
-M  docs/OVERNIGHT.md
-M  nexus_broker/engine.py
-M  nexus_broker/policy/policy.yaml
-M  tests/test_nexus_release.py
 ```
 <!-- handoff:auto:end -->
