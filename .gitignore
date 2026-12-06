@@ -8,5 +8,5 @@ runs/
 .sentinel/
 *.log
 dist/
-audit/
+/audit/
 submission/build/

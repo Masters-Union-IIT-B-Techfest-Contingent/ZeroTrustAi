@@ -73,6 +73,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `0c2dfe2` 2026-12-06 20:32 Add v3 hybrid engine documents
 - `559fd3c` 2026-12-06 01:22 Revise design after audit
 - `6bb91bb` 2026-12-05 23:08 Add team brief PDF
 - `db8ce08` 2026-12-05 22:59 Add design doc
@@ -81,12 +82,8 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 ### Uncommitted changes at refresh time
 
 ```
-M .gitignore
- M HANDOFF.md
-A  docs/V2_TO_V3_UPDATE_INSTRUCTIONS.md
-A  docs/v3/NEXUS_Hybrid_Decision_Plan_v3.pdf
-A  docs/v3/NEXUS_Team_Brief_v3.pdf
-?? docs/V3_AUDIT.md
+M  .gitignore
+A  docs/V3_AUDIT.md
 ?? nexus_broker/
 ```
 <!-- handoff:auto:end -->
