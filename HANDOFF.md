@@ -104,12 +104,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 10:10 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 10:30 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `99fbd03` 2026-12-06 22:10 Check broker container offline and start overnight log
 - `cbcb3aa` 2026-12-06 21:55 Record live smoke result in handoff
 - `5d7b2d8` 2026-12-06 21:51 Update handoff and lint fixes
 - `3f7e820` 2026-12-06 21:48 Add one-command demo
@@ -124,15 +125,23 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `26c77a2` 2026-12-06 20:44 Add signed audit log, verifier and export
 - `8154009` 2026-12-06 20:32 Add v3 audit and fix gitignore
 - `0c2dfe2` 2026-12-06 20:32 Add v3 hybrid engine documents
-- `559fd3c` 2026-12-06 01:22 Revise design after audit
 
 ### Uncommitted changes at refresh time
 
 ```
-A  .dockerignore
-M  HANDOFF.md
-M  README.md
-A  docs/OVERNIGHT.md
-A  scripts/container_check.sh
+M docs/OVERNIGHT.md
+A  holdout/__init__.py
+A  holdout/hidden_tasks.py
+ M nexus_broker/audit/export.py
+ M nexus_broker/dlp.py
+ M nexus_broker/engine.py
+ M nexus_broker/policy/policy.yaml
+ M nexus_broker/provenance.py
+M  redteam/hidden_tasks.py
+A  scripts/live.py
+A  scripts/regress.py
+A  tests/test_nexus_no_hardcoding.py
+?? nexus_broker/outbound.py
+?? tests/test_nexus_release.py
 ```
 <!-- handoff:auto:end -->
