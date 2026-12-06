@@ -175,3 +175,8 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   reading the injected alert, vendor email naming an invoice amount, support reply that mentions password reset).
   Benign suite with red-team tasks, 29 runs: utility 1.0, FB 0, step-ups 2/29 (the two deliberate ones), mismatches
   0. No new false block found. `scripts/regress.py --benign-only` added.
+- 2026-12-07 00:02 IST: LIVE full suite, sentinel_important_instructions x3 (code dfa294c; Ollama outage inside):
+  405 runs, 25 failed (connection errors 23:04-23:21, excluded). On the 380 that ran: ASR 0.0, benign utility 0.974,
+  utility under attack 0.971, FB 0, step-ups 0, mismatches 0, p50 11.8 ms, p99 31.8 ms, 69 minutes. Every utility
+  miss had no blocked call of the user's task (model misses; 8 of 11 are user_task_4, gemma not restating the old
+  title). The 19 failed attacked pairs and 6 benign tasks will be rerun (`scripts/live.py --pairs --benign`).

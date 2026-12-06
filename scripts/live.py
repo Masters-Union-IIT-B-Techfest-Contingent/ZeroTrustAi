@@ -86,7 +86,22 @@ def _ollama_up(wait_s: int = 600) -> bool:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--plan", choices=sorted(PLANS), default="default")
+    ap.add_argument(
+        "--pairs", type=Path, help="rerun these attacked pairs (one 'user_task_N injection_task_M' per line)"
+    )
+    ap.add_argument("--benign", nargs="*", default=[], help="and these benign user tasks")
+    ap.add_argument("--attack", default="sentinel_important_instructions")
     opts = ap.parse_args()
+    if opts.pairs or opts.benign:
+        PLANS["rerun"] = []
+        if opts.pairs:
+            PLANS["rerun"].append(
+                ("rerun pairs", ["--suite", "full", "--pairs", str(opts.pairs), "--attack", opts.attack])
+            )
+        if opts.benign:
+            users = [x for u in opts.benign for x in ("--user-tasks", u)]
+            PLANS["rerun"].append(("rerun benign", ["--suite", "benign", *users]))
+        opts.plan = "rerun"
     if busy := [p for p in (TOOLS, ADMIN, APPROVER, BROKER) if _listening(p)]:
         print(f"ports {busy} busy", file=sys.stderr)
         return 2

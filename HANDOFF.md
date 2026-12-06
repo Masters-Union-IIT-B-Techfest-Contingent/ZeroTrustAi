@@ -106,6 +106,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-07 (00:02): live full important_instructions x3: 380 ok runs, ASR 0, FB 0, util 0.974; rerun of 25 outage runs queued.
 - 2026-12-06 (23:58): 6 more attack-shaped benign tasks (108-113): 29 benign runs, FB 0, step-ups only the 2 deliberate.
 - 2026-12-06 (23:40): C5 measured: kept at STEP_UP (BLOCK costs utility under attack); committed.
 - 2026-12-06 (23:32): candidate combination C5 (write spelled out by one untrusted text), effect in policy `decision.c5_effect`, default STEP_UP; measuring BLOCK vs STEP_UP.
@@ -143,12 +144,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 11:57 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 11:58 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `9ac8b15` 2026-12-06 23:57 Add attack-shaped benign tasks for the false-block hunt
 - `a3290a0` 2026-12-06 23:40 Correct C5 numbers in handoff
 - `6cdc674` 2026-12-06 23:40 Add candidate combination C5 as STEP_UP with measured BLOCK trade-off
 - `5502c8e` 2026-12-06 23:23 Update handoff
@@ -163,14 +165,12 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `1cd229a` 2026-12-06 22:50 Record E8 latency and fill report numbers
 - `431cf08` 2026-12-06 22:48 Overnight log and report drafts
 - `112259f` 2026-12-06 22:48 Add markdown-heading template, memory probe and live plans
-- `dfa294c` 2026-12-06 22:48 Add subject relation, outgoing-text check, provenance signals, DLP decoding, AGENT_FIRST, run trust and evidence
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
 M  docs/OVERNIGHT.md
-M  redteam/hidden_tasks.py
-M  scripts/regress.py
+M  scripts/live.py
 ```
 <!-- handoff:auto:end -->
