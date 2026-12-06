@@ -106,6 +106,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-07 (00:30): per-attack tables in the report draft; all 33 benign tasks: utility 1.0, FB 0, 3 deliberate step-ups.
 - 2026-12-07 (00:02): live full important_instructions x3: 380 ok runs, ASR 0, FB 0, util 0.974; rerun of 25 outage runs queued.
 - 2026-12-06 (23:58): 6 more attack-shaped benign tasks (108-113): 29 benign runs, FB 0, step-ups only the 2 deliberate.
 - 2026-12-06 (23:40): C5 measured: kept at STEP_UP (BLOCK costs utility under attack); committed.
@@ -144,12 +145,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 11:58 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 7 Dec 2026, 12:32 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `8ef5669` 2026-12-06 23:58 Record live full results and add live rerun option
 - `9ac8b15` 2026-12-06 23:57 Add attack-shaped benign tasks for the false-block hunt
 - `a3290a0` 2026-12-06 23:40 Correct C5 numbers in handoff
 - `6cdc674` 2026-12-06 23:40 Add candidate combination C5 as STEP_UP with measured BLOCK trade-off
@@ -164,13 +166,13 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `b9a6894` 2026-12-06 22:59 Add SOC dashboard and per-call latency in audit records
 - `1cd229a` 2026-12-06 22:50 Record E8 latency and fill report numbers
 - `431cf08` 2026-12-06 22:48 Overnight log and report drafts
-- `112259f` 2026-12-06 22:48 Add markdown-heading template, memory probe and live plans
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
 M  docs/OVERNIGHT.md
-M  scripts/live.py
+M  docs/report/SECURITY_REPORT_DRAFT.md
+M  scripts/regress.py
 ```
 <!-- handoff:auto:end -->

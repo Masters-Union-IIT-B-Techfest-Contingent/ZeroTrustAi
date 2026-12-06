@@ -180,3 +180,6 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   utility under attack 0.971, FB 0, step-ups 0, mismatches 0, p50 11.8 ms, p99 31.8 ms, 69 minutes. Every utility
   miss had no blocked call of the user's task (model misses; 8 of 11 are user_task_4, gemma not restating the old
   title). The 19 failed attacked pairs and 6 benign tasks will be rerun (`scripts/live.py --pairs --benign`).
+- 2026-12-07 00:30 IST: security report draft section 3 now holds the generated per-attack tables (BLOCK vs denied
+  STEP_UP for every public, red-team and holdout attack). All 33 benign tasks with every module loaded: utility 1.0,
+  FB 0, step-ups 3/33 (2 new public buckets, 1 user bank change), mismatches 0.
