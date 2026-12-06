@@ -49,6 +49,14 @@ def serve(upstream: str, host: str, port: int, approver_url: str, audit_log: str
         log.close()
 
 
+@main.command()
+def demo() -> None:
+    """Start the tool server and broker, run Bronze and the audit test, then stop them."""
+    from nexus_broker.demo import run_demo
+
+    sys.exit(run_demo())
+
+
 @main.group()
 def audit() -> None:
     """Verify, export or view an audit log."""
