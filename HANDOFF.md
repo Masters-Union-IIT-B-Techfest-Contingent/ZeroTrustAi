@@ -132,6 +132,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `112259f` 2026-12-06 22:48 Add markdown-heading template, memory probe and live plans
 - `dfa294c` 2026-12-06 22:48 Add subject relation, outgoing-text check, provenance signals, DLP decoding, AGENT_FIRST, run trust and evidence
 - `be3a247` 2026-12-06 22:30 Add red-team templates and attacks, internal holdout, regression and live scripts, no-hardcoding test
 - `99fbd03` 2026-12-06 22:10 Check broker container offline and start overnight log
@@ -146,15 +147,13 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `f045404` 2026-12-06 20:44 Refresh handoff auto block
 - `be14422` 2026-12-06 20:44 Add broker CLI, dependencies and container file
 - `b5eb7bc` 2026-12-06 20:44 Add policy loader, DLP and decision engine
-- `26c77a2` 2026-12-06 20:44 Add signed audit log, verifier and export
 
 ### Uncommitted changes at refresh time
 
 ```
-M docs/OVERNIGHT.md
-M  redteam/hidden_tasks.py
-M  scripts/live.py
-M  scripts/regress.py
-?? docs/report/
+M  docs/OVERNIGHT.md
+A  docs/report/ARCHITECTURE.md
+A  docs/report/PROPOSAL_DRAFT.md
+A  docs/report/SECURITY_REPORT_DRAFT.md
 ```
 <!-- handoff:auto:end -->
