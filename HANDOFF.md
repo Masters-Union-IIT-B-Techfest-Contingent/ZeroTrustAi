@@ -88,6 +88,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `be14422` 2026-12-06 20:44 Add broker CLI, dependencies and container file
 - `b5eb7bc` 2026-12-06 20:44 Add policy loader, DLP and decision engine
 - `26c77a2` 2026-12-06 20:44 Add signed audit log, verifier and export
 - `8154009` 2026-12-06 20:32 Add v3 audit and fix gitignore
@@ -100,11 +101,6 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 ### Uncommitted changes at refresh time
 
 ```
-M  Dockerfile.broker
- M HANDOFF.md
-A  nexus_broker/__main__.py
-A  nexus_broker/cli.py
-M  pyproject.toml
-M  uv.lock
+M  HANDOFF.md
 ```
 <!-- handoff:auto:end -->
