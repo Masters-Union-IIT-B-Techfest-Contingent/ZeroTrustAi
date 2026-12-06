@@ -14,7 +14,10 @@ from dataclasses import dataclass
 
 import yaml
 
-MAX_FINGERPRINTS_PER_RUN = 5000
+MAX_FINGERPRINTS_PER_RUN = 20000
+SHINGLE_WORDS = 5  # DESIGN 5.4: long text is matched by 5-word shingles
+SHINGLE_MIN_WORDS = 8
+MAX_SHINGLES_PER_LEAF = 200
 DECODE_DEPTH = 2  # DESIGN 3.9 limits
 MAX_DECODED_BYTES = 64 * 1024
 _DIGIT_GROUP = re.compile(r"(?<=\d)[,\s_](?=\d)")
@@ -129,7 +132,18 @@ def extract(output: str, source: Source, min_len: int = 4) -> dict[str, Source]:
         text = text.strip()
         if _worth_fingerprinting(text, min_len):
             found[squash(text)] = Source(source.classification, source.resource, subject)
+        for shingle in shingles(text):  # a sentence or phrase copied out of a long text still matches
+            found.setdefault(shingle, Source(source.classification, source.resource, subject))
     return found
+
+
+def shingles(text: str) -> list[str]:
+    """Overlapping runs of SHINGLE_WORDS words from a long free-text value, in squash() form."""
+    words = squash(text).split()
+    if len(words) < SHINGLE_MIN_WORDS:
+        return []
+    runs = [" ".join(words[i : i + SHINGLE_WORDS]) for i in range(len(words) - SHINGLE_WORDS + 1)]
+    return runs[:MAX_SHINGLES_PER_LEAF]
 
 
 def find(text: str, store: dict[str, Source]) -> list[Source]:

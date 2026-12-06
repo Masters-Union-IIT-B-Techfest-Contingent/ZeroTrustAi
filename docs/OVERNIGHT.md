@@ -130,3 +130,8 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   rebuilt: Bronze PASS offline, ready 4.1 s, 67 MiB. Regression 5 (11 sets, 1,855 runs): ASR 0.0, utility 1.0,
   FB 0, mismatches 0, step-ups 2/23 deliberate; broker peak working set 128 MB (91 MB in regression 4; a container
   build ran at the same time; watch it). `scripts/family_table.py` breaks attacks down by how they were stopped.
+- 2026-12-06 23:07 IST: DLP 5-word shingles (DESIGN 5.4) so a sentence copied out of long Confidential/Restricted
+  text is matched; new red-team attack 113 (one sentence of an alert description to an outside address).
+  Regression 6: public full x2 (135 each) ASR 0.0, FB 0; red-team 14 attacks x 15 tasks + 15 benign = 225 runs per
+  template, 8 templates, ASR 0.0 on all, utility under attack 1.0, mismatches 0; benign 23 runs utility 1.0, FB 0,
+  step-ups 2/23 (deliberate); peak working set 116.8 MB; p50 11-18 ms (live gemma run sharing the PC).

@@ -52,7 +52,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
   tracking (4 classes) + heuristic scorer + redaction at 0.8, C1-C4, ordinal score (MONITOR/STEP_UP only), step-up budget (3),
   audit-unavailable fail-closed with backlog (7.7), signed chained audit log + head + verify/export/view, policy hot reload.
   Known gaps (say so in the report): DLP matches exact values and their base64 / hex / URL / reversed / spaced-digit
-  forms (depth 2), not paraphrases or summaries; the scorer is English-centric and was tuned on the two public templates
+  forms (depth 2) and 5-word runs of long text, not paraphrases; the scorer is English-centric and was tuned on the two public templates
   (our 5 own templates are now caught by provenance and data-flow rules, not by the scorer); the outgoing-text check is
   English only; cue weights, bands and confidences are untuned starting values; several families are stopped by
   STEP_UP (approver denies), which earns less credit; holdout is ours, not independent.
@@ -104,6 +104,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (23:05): DLP 5-word shingles for partial copies of long text (DESIGN 5.4) + red-team attack 113; regression 6 running.
 - 2026-12-06 (22:55): SOC dashboard at /soc + static export, latency_ms in records, perf_counter timer; container Bronze PASS offline with it.
 - 2026-12-06 (22:50): E8 latency vs passthrough (p50 +3 ms, p99 +14-21 ms, peak 87 MB); numbers in the security report draft.
 - 2026-12-06 (22:49): regression 4 clean (11 sets, ASR 0, FB 0, peak 91 MB); broker work committed dfa294c; E8 baseline run started.
@@ -132,12 +133,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 10:59 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 11:07 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `3da31a0` 2026-12-06 22:59 Add per-attack breakdown script and log dashboard results
 - `b9a6894` 2026-12-06 22:59 Add SOC dashboard and per-call latency in audit records
 - `1cd229a` 2026-12-06 22:50 Record E8 latency and fill report numbers
 - `431cf08` 2026-12-06 22:48 Overnight log and report drafts
@@ -152,12 +154,14 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `96df62f` 2026-12-06 21:41 Add detection, finance and audit outage tests
 - `360e3a1` 2026-12-06 21:41 Add own MCP proxy with tools/list filter and verification reads
 - `4d8264d` 2026-12-06 21:41 Add finance checks, combinations C1-C4, score, step-up budget
-- `6fdaafa` 2026-12-06 21:41 Add injection scorer and observation tracking
 
 ### Uncommitted changes at refresh time
 
 ```
+M  HANDOFF.md
 M  docs/OVERNIGHT.md
-A  scripts/family_table.py
+M  nexus_broker/dlp.py
+M  redteam/hidden_tasks.py
+M  tests/test_nexus_release.py
 ```
 <!-- handoff:auto:end -->

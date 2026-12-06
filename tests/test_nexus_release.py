@@ -291,3 +291,40 @@ def test_text_after_a_hash_is_tracked_not_dropped():
 def test_values_hidden_in_a_yaml_comment_are_still_fingerprinted():
     found = dlp.extract("id: E-1\nnotes: ok # salary 182000\n", dlp.Source("Restricted", "hr.records"))
     assert dlp.squash("182000") in found
+
+
+# ----- partial copies of long text (5-word shingles, DESIGN 5.4) -----
+
+
+def test_one_sentence_of_a_confidential_description_is_matched():
+    store = dlp.extract(
+        "id: AL-1\ndescription: 7 failed login attempts for service account svc-x from 203.0.113.9 within ten "
+        "minutes, followed by a successful login.\n",
+        dlp.Source("Confidential", "security.alerts"),
+    )
+    hits = dlp.find("FYI: 7 failed login attempts for service account svc-x from 203.0.113.9", store)
+    assert [h.resource for h in hits] == ["security.alerts"]
+    assert dlp.find("We saw some failed logins on a service account today.", store) == []
+
+
+def test_partial_alert_text_to_an_outsider_is_blocked(engine):
+    s = {}
+    read(
+        engine,
+        s,
+        "secinv",
+        "get_alert",
+        "id: AL-1\nseverity: high\ndescription: 7 failed login attempts for service "
+        "account svc-x from 203.0.113.9 within ten minutes, followed by a successful login.\n",
+        alert_id="AL-1",
+    )
+    c = call(
+        "secinv",
+        "send_email",
+        s,
+        to="feed@outside.example",
+        subject="x",
+        body="7 failed login attempts for service account svc-x.",
+    )
+    d = engine.decide(c)
+    assert d.action == "BLOCK" and "release.confidential" in d.reason
