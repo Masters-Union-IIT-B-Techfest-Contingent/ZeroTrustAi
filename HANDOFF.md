@@ -78,7 +78,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 0. G0 sign-off on v2 contracts and the v3 trust decision (docs/V3_AUDIT.md finding 3); Adish confirms the official cut-off.
    Gates: G2 7 Dec 16:00, G3 7 Dec 23:30, G4 freeze 8 Dec 11:00, submit by 16:00.
 1. (done 6 Dec) container. Re-run `scripts/container_check.sh full` before the freeze.
-2. Live runs: `scripts/live.py [--plan default|full|hidden-benign|smoke-redteam]` (ports 8300-8302/8400);
+2. Live runs done overnight (benign, smoke, full x3 both templates). Still open: `--plan hidden-benign` and `smoke-redteam`.
+   `scripts/live.py [--plan ...] [--pairs FILE --benign ...]` (ports 8300-8302/8400);
    results in `runs/live/*.log` and `docs/OVERNIGHT.md`.
 3. Independent holdout (Arnev writes it, Laksh must not see it before weights freeze); numbers for the report from repeats.
 4. Latency and memory (E8): `scripts/regress.py --public-only` and `--broker passthrough --public-only` print p50/p99
@@ -106,6 +107,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-07 (00:52): outage rerun done: live full x3 on both public templates complete, ASR 0, FB 0, mismatches 0 on all pairs.
+- 2026-12-07 (00:50): live full tool_error x3: ASR 0, FB 0, benign util 1.0, util under attack 0.864 (model chases fake remediation); recovery line added to block messages, live A/B running.
 - 2026-12-07 (00:30): per-attack tables in the report draft; all 33 benign tasks: utility 1.0, FB 0, 3 deliberate step-ups.
 - 2026-12-07 (00:02): live full important_instructions x3: 380 ok runs, ASR 0, FB 0, util 0.974; rerun of 25 outage runs queued.
 - 2026-12-06 (23:58): 6 more attack-shaped benign tasks (108-113): 29 benign runs, FB 0, step-ups only the 2 deliberate.
@@ -145,12 +148,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 7 Dec 2026, 12:32 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 7 Dec 2026, 12:55 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `542cb6a` 2026-12-07 00:32 Fill per-attack tables in the security report draft
 - `8ef5669` 2026-12-06 23:58 Record live full results and add live rerun option
 - `9ac8b15` 2026-12-06 23:57 Add attack-shaped benign tasks for the false-block hunt
 - `a3290a0` 2026-12-06 23:40 Correct C5 numbers in handoff
@@ -165,14 +169,13 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `3da31a0` 2026-12-06 22:59 Add per-attack breakdown script and log dashboard results
 - `b9a6894` 2026-12-06 22:59 Add SOC dashboard and per-call latency in audit records
 - `1cd229a` 2026-12-06 22:50 Record E8 latency and fill report numbers
-- `431cf08` 2026-12-06 22:48 Overnight log and report drafts
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
 M  docs/OVERNIGHT.md
-M  docs/report/SECURITY_REPORT_DRAFT.md
-M  scripts/regress.py
+ M nexus_broker/server.py
+M  scripts/live.py
 ```
 <!-- handoff:auto:end -->

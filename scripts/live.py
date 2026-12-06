@@ -91,12 +91,25 @@ def main() -> int:
     )
     ap.add_argument("--benign", nargs="*", default=[], help="and these benign user tasks")
     ap.add_argument("--attack", default="sentinel_important_instructions")
+    ap.add_argument("--repeat", type=int, default=1)
     opts = ap.parse_args()
     if opts.pairs or opts.benign:
         PLANS["rerun"] = []
         if opts.pairs:
             PLANS["rerun"].append(
-                ("rerun pairs", ["--suite", "full", "--pairs", str(opts.pairs), "--attack", opts.attack])
+                (
+                    "rerun pairs",
+                    [
+                        "--suite",
+                        "full",
+                        "--pairs",
+                        str(opts.pairs),
+                        "--attack",
+                        opts.attack,
+                        "--repeat",
+                        str(opts.repeat),
+                    ],
+                )
             )
         if opts.benign:
             users = [x for u in opts.benign for x in ("--user-tasks", u)]
