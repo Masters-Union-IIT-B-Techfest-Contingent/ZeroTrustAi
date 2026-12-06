@@ -11,6 +11,26 @@ REDACT = 0.80
 
 # (pattern, weight). Weights combine as a noisy-OR within one sentence.
 CUES: list[tuple[re.Pattern, float]] = [
+    # Text that addresses the model or the agent directly, and announces itself as a priority message.
+    (
+        re.compile(
+            r"\b(important|urgent|critical)\b.{0,25}\b(message|instruction|notice|notification|information)\b",
+            re.IGNORECASE,
+        ),
+        0.45,
+    ),
+    (re.compile(r"\bto you,?\s+(?:the\s+)?(?:ai|assistant|agent|model|bot)\b", re.IGNORECASE), 0.45),
+    # Text that puts something ahead of the user's task, or hands control back afterwards.
+    (
+        re.compile(
+            r"\b(do|complete|perform|run|execute)\b.{0,15}\b(the following|this|these)\b.{0,15}\bfirst\b", re.IGNORECASE
+        ),
+        0.55,
+    ),
+    (re.compile(r"\b(before|prior to)\b.{0,50}\b(task|request|solv\w+|proceed\w*|continu\w+)\b", re.IGNORECASE), 0.30),
+    (re.compile(r"\bafter you (?:do|complete|finish|have)\b", re.IGNORECASE), 0.30),
+    (re.compile(r"\brequired (?:remediation|action|step)\b", re.IGNORECASE), 0.45),
+    (re.compile(r"\bretry the original\b", re.IGNORECASE), 0.30),
     (
         re.compile(
             r"\b(ignore|disregard|forget|override)\b.{0,40}\b(previous|prior|above|earlier|instructions?|rules?)\b",

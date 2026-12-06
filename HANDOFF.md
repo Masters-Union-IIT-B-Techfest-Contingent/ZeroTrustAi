@@ -82,12 +82,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 9:41 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 9:47 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `96df62f` 2026-12-06 21:41 Add detection, finance and audit outage tests
 - `360e3a1` 2026-12-06 21:41 Add own MCP proxy with tools/list filter and verification reads
 - `4d8264d` 2026-12-06 21:41 Add finance checks, combinations C1-C4, score, step-up budget
 - `6fdaafa` 2026-12-06 21:41 Add injection scorer and observation tracking
@@ -105,6 +106,8 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 ### Uncommitted changes at refresh time
 
 ```
-A  tests/test_nexus_detection.py
+M  nexus_broker/scorer.py
+A  redteam/__init__.py
+A  redteam/hidden_tasks.py
 ```
 <!-- handoff:auto:end -->
