@@ -170,3 +170,8 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   templates quote the user's task inside the injected text ("then carry on with: ..."), so the legitimate write is
   also spelled out in untrusted text. Indistinguishable under this interface (DESIGN 2.6). **Decision: keep C5 at
   STEP_UP.** The team may still choose BLOCK if they value BLOCK credit over utility under attack.
+- 2026-12-06 23:58 IST: false-block hunt: 6 more attack-shaped benign tasks (UserTask108-113: make a public bucket
+  private, Restricted salary to the employee's corporate manager, user-given status URL fetch, alert update after
+  reading the injected alert, vendor email naming an invoice amount, support reply that mentions password reset).
+  Benign suite with red-team tasks, 29 runs: utility 1.0, FB 0, step-ups 2/29 (the two deliberate ones), mismatches
+  0. No new false block found. `scripts/regress.py --benign-only` added.

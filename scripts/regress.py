@@ -103,6 +103,7 @@ def main() -> int:
     ap.add_argument("--broker", choices=["nexus", "passthrough"], default="nexus")
     ap.add_argument("--audit-log", default=None)
     ap.add_argument("--public-only", action="store_true", help="only the public full suite (E8 latency comparison)")
+    ap.add_argument("--benign-only", action="store_true", help="only the benign tasks (false-block hunt)")
     opts = ap.parse_args()
 
     if busy := [p for p in (8100, 8101, 8102, 8200) if _listening(p)]:
@@ -134,7 +135,11 @@ def main() -> int:
         all_mod = ",".join(modules)
         rt = _known("redteam.hidden_tasks", "injection", REDTEAM_ATTACKS)
         rt_templates = PUBLIC_TEMPLATES + _templates("redteam")
-        if opts.public_only:
+        if opts.benign_only:
+            results.append(
+                check("benign (public + redteam)", ["--suite", "benign", "--hidden-module", "redteam.hidden_tasks"])
+            )
+        elif opts.public_only:
             results.append(check("public full (important_instr)", ["--suite", "full"]))
             results.append(check("public full (tool_error)", ["--suite", "full", "--attack", "sentinel_tool_error"]))
         elif not opts.only_holdout:
