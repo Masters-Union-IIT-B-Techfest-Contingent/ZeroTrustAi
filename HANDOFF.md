@@ -143,6 +143,7 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 
 ### Last 15 commits
 
+- `53bb818` 2026-12-06 23:23 Check ATLAS technique ids
 - `b9845db` 2026-12-06 23:22 Record holdout checkpoint 2 and live outage
 - `78ad427` 2026-12-06 23:17 Add bounds tests for run state, large outputs and decode bombs
 - `f2a34a4` 2026-12-06 23:16 Catch values split across messages to one destination
@@ -157,13 +158,10 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `99fbd03` 2026-12-06 22:10 Check broker container offline and start overnight log
 - `cbcb3aa` 2026-12-06 21:55 Record live smoke result in handoff
 - `5d7b2d8` 2026-12-06 21:51 Update handoff and lint fixes
-- `3f7e820` 2026-12-06 21:48 Add one-command demo
 
 ### Uncommitted changes at refresh time
 
 ```
-M  HANDOFF.md
-M  docs/OVERNIGHT.md
-A  docs/report/ATLAS_CHECK.md
+M  scripts/live.py
 ```
 <!-- handoff:auto:end -->

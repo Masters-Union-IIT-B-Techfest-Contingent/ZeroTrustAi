@@ -68,6 +68,21 @@ def _wait(port: int, seconds: int = 120) -> None:
     raise RuntimeError(f"nothing listening on {port}")
 
 
+def _ollama_up(wait_s: int = 600) -> bool:
+    """Ollama answers /api/tags. Waits up to wait_s (the server has died once overnight)."""
+    import urllib.request
+
+    for _ in range(wait_s // 5 + 1):
+        try:
+            with urllib.request.urlopen("http://localhost:11434/api/tags", timeout=5) as r:
+                if r.status == 200:
+                    return True
+        except OSError:
+            pass
+        time.sleep(5)
+    return False
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--plan", choices=sorted(PLANS), default="default")
@@ -131,6 +146,10 @@ def main() -> int:
         with log.open("a", encoding="utf-8") as f:
             f.write(f"# live plan {opts.plan}, code {commit.strip()}, model {MODEL}, started {stamp}\n")
         for name, args in PLANS[opts.plan]:
+            if not _ollama_up():
+                with log.open("a", encoding="utf-8") as f:
+                    print(f"{name}: skipped, Ollama not reachable for 10 minutes", file=f)
+                continue
             started = time.monotonic()
             done = subprocess.run(
                 [
