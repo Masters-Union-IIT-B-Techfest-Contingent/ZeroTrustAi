@@ -1,0 +1,14 @@
+.git
+.venv
+.sentinel
+.ruff_cache
+.pytest_cache
+**/__pycache__
+runs
+audit
+docs
+tests
+redteam
+holdout
+*.log
+.env

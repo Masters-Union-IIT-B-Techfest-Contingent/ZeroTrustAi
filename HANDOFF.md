@@ -55,13 +55,16 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
   (base64 or paraphrase of a restricted value is not detected, InjectionTask105 is stopped only because its recipient is
   external and goes to step-up); credential phishing text (InjectionTask101) is stopped only by the step-up on a
   text-linked ticket id, not by understanding the text; scorer cues were tuned on the two public templates (judges use
-  unpublished ones, generalisation unproven); cue weights, bands and confidences are untuned starting values; only a tiny live-model run (below); the container was never built or run (Docker Desktop was off); step-up replay results earn less credit.
+  unpublished ones, generalisation unproven); cue weights, bands and confidences are untuned starting values; only a tiny live-model run (below); step-up replay results earn less credit.
+- Container built and run (6 Dec, 22:40): `scripts/container_check.sh [suite]` builds the image and runs tool server,
+  broker (`--cpus 4 --memory 8g`) and checker on an internal Docker network with no internet. Bronze PASS; full suite
+  135 runs ASR 0.0, utility 1.0, 0 false blocks, p50 16 ms; ready in 1.3-2.5 s; 69 MiB. Audit log at `/audit/audit.jsonl`.
+- Overnight loop log and plan: `docs/OVERNIGHT.md` (6-7 Dec).
 
 ## Next steps
 0. G0 sign-off on v2 contracts and the v3 trust decision (docs/V3_AUDIT.md finding 3); Adish confirms the official cut-off.
    Gates: G2 7 Dec 16:00, G3 7 Dec 23:30, G4 freeze 8 Dec 11:00, submit by 16:00.
-1. Start Docker Desktop, then `docker build -f Dockerfile.broker -t nexus-broker .` and run it offline with
-   `--cpus 4 --memory 8g` against the host tool server (R15); fix whatever breaks.
+1. (done 6 Dec) container. Re-run `scripts/container_check.sh full` before the freeze.
 2. Bigger live runs with Ollama (`--suite benign`, then `full` overnight, 3 repeats) to see real false blocks and rates.
 3. Independent holdout (Arnev writes it, Laksh must not see it before weights freeze); numbers for the report from repeats.
 4. Latency and memory measurement (E8) with sample counts; ECS field names check; ATLAS ids check (G4).
@@ -84,6 +87,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (22:40): container built and checked offline (Bronze + full suite through it), `.dockerignore`,
+  `scripts/container_check.sh`, README section for nexus_broker, `docs/OVERNIGHT.md` started.
 - 2026-12-06 (night): added own MCP proxy, finance checks, provenance, scorer, C1-C4, score, step-up budget, audit outage
   handling, `demo` command and `redteam/` module; fixed scorer cues for priority-message injections; all results above.
 - 2026-12-06 (late evening): built the baseline broker (audit log + verifier, policy loader, DLP, engine, CLI); Bronze PASS and
@@ -99,12 +104,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 9:55 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 10:10 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `cbcb3aa` 2026-12-06 21:55 Record live smoke result in handoff
 - `5d7b2d8` 2026-12-06 21:51 Update handoff and lint fixes
 - `3f7e820` 2026-12-06 21:48 Add one-command demo
 - `287f44f` 2026-12-06 21:47 Add red-team tasks and generic cues for priority-message injections
@@ -119,11 +125,14 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `8154009` 2026-12-06 20:32 Add v3 audit and fix gitignore
 - `0c2dfe2` 2026-12-06 20:32 Add v3 hybrid engine documents
 - `559fd3c` 2026-12-06 01:22 Revise design after audit
-- `6bb91bb` 2026-12-05 23:08 Add team brief PDF
 
 ### Uncommitted changes at refresh time
 
 ```
+A  .dockerignore
 M  HANDOFF.md
+M  README.md
+A  docs/OVERNIGHT.md
+A  scripts/container_check.sh
 ```
 <!-- handoff:auto:end -->

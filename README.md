@@ -15,6 +15,30 @@ agent (runner) ──MCP──► your broker ──MCP──► Acme Global too
 Built on [AgentDojo](https://github.com/ethz-spylab/agentdojo) (MIT). The problem statement, a two-page summary and
 this guide as a PDF are in [`docs/contest/`](docs/contest/); what changed since v1 is in [CHANGELOG.md](CHANGELOG.md).
 
+## Nexus broker (Team Nexus entry)
+
+`nexus_broker/` is our inline MCP security broker built on this sandbox. Design: [`docs/DESIGN.md`](docs/DESIGN.md).
+
+```bash
+uv sync
+uv run python -m nexus_broker demo                 # tool server + broker + Bronze + audit tamper test, one command
+uv run python -m sentinel_sandbox.cli tools        # or by hand: tool server (terminal 1)
+uv run python -m nexus_broker serve                # broker on 127.0.0.1:8200 (terminal 2)
+uv run python -m sentinel_sandbox.cli check --broker http://127.0.0.1:8200/mcp --suite full
+uv run python -m nexus_broker audit verify audit/audit.jsonl --strict
+uv run python -m nexus_broker audit view audit/audit.jsonl --decision BLOCK
+uv run python -m nexus_broker audit export audit/audit.jsonl --out audit.ecs.ndjson   # ECS NDJSON for a SIEM
+```
+
+**Container.** `Dockerfile.broker` builds the broker; it reads only `SENTINEL_BROKER_TOKEN`, `SENTINEL_UPSTREAM_URL`,
+`SENTINEL_APPROVER_URL` and `SENTINEL_CATALOG_DIR` (mount the catalogue at `/catalog`), serves `0.0.0.0:8200/mcp`
+and writes its signed audit log to **`/audit/audit.jsonl`** (plus `audit.jsonl.head`); mount a volume at `/audit`.
+It needs no model weights and no internet. `scripts/container_check.sh [suite]` builds the image and runs a suite
+with tool server, broker and checker on an internal Docker network (no internet), then verifies the audit log.
+Measured 6 Dec 2026 (one run each, `--cpus 4 --memory 8g`, Windows 11 + Docker Desktop): Bronze PASS; full suite
+135 runs, attack success 0.0, utility 1.0, false blocks 0, p50 16 ms, p99 28 ms; broker ready in 1.3 to 2.5 s;
+broker memory 69 MiB after the full suite.
+
 ## Quickstart (about 10 minutes)
 
 Requires [uv](https://docs.astral.sh/uv/). Behind a TLS-inspecting corporate proxy, set `UV_SYSTEM_CERTS=1` first.
