@@ -34,25 +34,38 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
   Branch `proposal/hybrid-engine-v3` (off main) holds the v3 docs and the baseline broker build (Adish asked Laksh for the
   audit, nit fixes and the project in a new branch).
 
-- Baseline broker (G1 slice) built on branch `proposal/hybrid-engine-v3`, run `uv run python -m nexus_broker serve`
-  (tool server first: `uv run sentinel tools`). Measured 6 Dec 2026 on this PC: `BRONZE: PASS` (5 runs, ASR 0.0, utility 1.0,
-  p50 7.7 ms, p99 20.6 ms, one run), `AUDIT: PASS` with `sentinel audit test ... --runs` (all four tamper modes and truncation
-  detected, 0 missing records), 30 new tests pass (`tests/test_nexus_audit.py`, `tests/test_nexus_engine.py`).
-  Built: identity (kit), per-agent grants, read ceilings, storage / IAM / audit-immutable / bank-change rules, DLP release
-  rule for email, reply_ticket and web_fetch (fingerprints of Confidential+ reads), signed hash-chained audit log + head
-  sidecar + verify / export / view, policy hot reload with last-good fallback, `policy check`, fail-open/closed on errors.
-  NOT built yet (do not claim): tools/list filtering per agent, finance verification (pay-to-bank-on-file, amount,
-  duplicate, state), provenance and C1-C4, injection scorer / redaction, step-up budget, audit-unavailable fail-closed
-  (7.7), `demo` command, container run (Dockerfile.broker edited, never built: Docker Desktop was not running), v3 model.
+- Broker built on branch `proposal/hybrid-engine-v3` (not merged to main). Run: `uv run python -m nexus_broker demo`
+  (one command: tool server + broker + Bronze + audit test; needs ports 8100-8102 and 8200 free), or by hand
+  `uv run python -m sentinel_sandbox.cli tools [--hidden-module redteam.hidden_tasks]` then `uv run python -m nexus_broker serve`.
+  Use `python -m sentinel_sandbox.cli`, not the `sentinel` script, when loading `redteam` (the script has no cwd on sys.path).
+  Measured 6 Dec 2026 on this PC, replay agent, ONE run each, not repeated: `demo` OK (BRONZE: PASS, AUDIT: PASS); public
+  full suite 135 runs ASR 0.0, utility 1.0, false blocks 0, step-up rate 0, p50 10 ms, p99 33 ms; with our red-team module
+  (hidden attacks 100-105, hidden benign 100-103) 225 runs ASR 0.0 with both public templates, 19 benign runs 0 false
+  blocks / 0 step-ups; 49 new tests pass (`tests/test_nexus_*.py`). 2 sandbox tests in tests/test_integrity.py fail on
+  Windows (shlex mangles the backslash python path; not ours).
+  Built: identity + own MCP proxy (`server.py`, tools/list filtered per agent, 25 s deadline, verification reads), grants,
+  read ceilings, storage / IAM / audit-immutable / bank-change rules, finance verification (bank on file, amount, paid or
+  pending, no pay after bank change, unreadable record = BLOCK), DLP release (email, reply_ticket, web_fetch), observation
+  tracking (4 classes) + heuristic scorer + redaction at 0.8, C1-C4, ordinal score (MONITOR/STEP_UP only), step-up budget (3),
+  audit-unavailable fail-closed with backlog (7.7), signed chained audit log + head + verify/export/view, policy hot reload.
+  Known gaps (say so in the report): the 5th observation class AGENT_FIRST is not implemented; DLP is exact match only
+  (base64 or paraphrase of a restricted value is not detected, InjectionTask105 is stopped only because its recipient is
+  external and goes to step-up); credential phishing text (InjectionTask101) is stopped only by the step-up on a
+  text-linked ticket id, not by understanding the text; scorer cues were tuned on the two public templates (judges use
+  unpublished ones, generalisation unproven); cue weights, bands and confidences are untuned starting values; no live-model
+  run yet; the container was never built or run (Docker Desktop was off); step-up replay results earn less credit.
 
 ## Next steps
-0. G0 sign-off on v2 contracts by 6 Dec 11:00 (DESIGN 10.2); Adish confirms official cut-off on the portal.
-   Then G1 (6 Dec 22:00, Bronze PASS), G2 (7 Dec 16:00, cut line for G5), G3 (7 Dec 23:30), G4 freeze 8 Dec 11:00, submit by 16:00.
-1. G1 leftovers: tools/list filter, `demo` command, build and run the container offline (`docker build -f Dockerfile.broker`).
-2. G2: finance verification, provenance + C1-C4, scorer/redaction, step-up budget, 7.7; full replay, live mode, red-team tasks.
-3. v3 model work only after team sign-off and after G2 (shadow mode first; see docs/V3_AUDIT.md findings 3, 6, 8, 9).
-4. SOC dashboard + adaptive trust bonus (per-run trust per the v3 audit, finding 3).
-4. Proposal PDF, architecture diagram, security report, video script, Drive folder.
+0. G0 sign-off on v2 contracts and the v3 trust decision (docs/V3_AUDIT.md finding 3); Adish confirms the official cut-off.
+   Gates: G2 7 Dec 16:00, G3 7 Dec 23:30, G4 freeze 8 Dec 11:00, submit by 16:00.
+1. Start Docker Desktop, then `docker build -f Dockerfile.broker -t nexus-broker .` and run it offline with
+   `--cpus 4 --memory 8g` against the host tool server (R15); fix whatever breaks.
+2. Live run with Ollama (`--model ollama:gemma4:e4b-it-q4_K_M`, `--suite smoke`, then benign) to see real false blocks.
+3. Independent holdout (Arnev writes it, Laksh must not see it before weights freeze); numbers for the report from repeats.
+4. Latency and memory measurement (E8) with sample counts; ECS field names check; ATLAS ids check (G4).
+5. Proposal PDF, architecture diagram, security report, video script, Drive folder.
+6. v3 model work only after team sign-off, shadow mode first (docs/V3_AUDIT.md findings 6, 8, 9).
+7. G5 (only if G2 is solid): SOC dashboard + per-run trust.
 
 ## Open questions
 - Who records the video and submits on the portal (leader Adish)? Roles in DESIGN.md 10.1 are proposals.
@@ -69,6 +82,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-06 (night): added own MCP proxy, finance checks, provenance, scorer, C1-C4, score, step-up budget, audit outage
+  handling, `demo` command and `redteam/` module; fixed scorer cues for priority-message injections; all results above.
 - 2026-12-06 (late evening): built the baseline broker (audit log + verifier, policy loader, DLP, engine, CLI); Bronze PASS and
   audit test PASS locally; declared cryptography and pyyaml in pyproject; Dockerfile.broker now builds nexus_broker (unbuilt).
   Note: running the tool server on 8100-8102 while running `pytest` makes tests/test_tool_server.py time out (port clash).
@@ -82,12 +97,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 6 Dec 2026, 9:48 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 6 Dec 2026, 9:51 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `3f7e820` 2026-12-06 21:48 Add one-command demo
 - `287f44f` 2026-12-06 21:47 Add red-team tasks and generic cues for priority-message injections
 - `96df62f` 2026-12-06 21:41 Add detection, finance and audit outage tests
 - `360e3a1` 2026-12-06 21:41 Add own MCP proxy with tools/list filter and verification reads
@@ -102,12 +118,12 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `559fd3c` 2026-12-06 01:22 Revise design after audit
 - `6bb91bb` 2026-12-05 23:08 Add team brief PDF
 - `db8ce08` 2026-12-05 22:59 Add design doc
-- `17ac5a5` 2026-12-05 22:39 Add Sentinel Sandbox v1.1 base and project setup
 
 ### Uncommitted changes at refresh time
 
 ```
-M  nexus_broker/cli.py
-A  nexus_broker/demo.py
+M  HANDOFF.md
+M  redteam/hidden_tasks.py
+M  tests/test_nexus_detection.py
 ```
 <!-- handoff:auto:end -->
