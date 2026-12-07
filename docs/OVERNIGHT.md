@@ -222,3 +222,9 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   ASR 0.0, utility 1.0, utility under attack 0.975, FB 0, step-ups 0, mismatches 0, p50 9.8 ms, 16 minutes; the
   broker stopped a call outside the user's task in 16/120 attacked runs. Final regression + holdout checkpoint 3 on
   the final code started.
+- 2026-12-07 07:29 IST: FINAL REGRESSION + HOLDOUT CHECKPOINT 3 on the final code (2b07cc7). Public full x2 (135
+  each): ASR 0.0, utility 1.0, FB 0. Red-team 15 attacks x 15 tasks + 15 benign, 8 templates x 240 runs: ASR 0.0,
+  utility under attack 1.0, FB 0, mismatches 0, stopped only by a denied step-up 0.053-0.093. Holdout 8 attacks x 15
+  tasks + 15 benign, 10 templates x 135 runs: ASR 0.0, utility under attack 1.0, FB 0, mismatches 0, step-up-only
+  stops 0.05-0.225. Benign: 29 runs (public + red-team) and 33 runs (all modules) utility 1.0, FB 0, step-ups only
+  the deliberate ones (2/29, 3/33). p50 6.3-7.2 ms, p99 13.7-18.3 ms, peak working set 96.6 MB.
