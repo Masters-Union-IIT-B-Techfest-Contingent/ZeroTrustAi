@@ -213,3 +213,8 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
 - 2026-12-07 06:22 IST: the first live `full-redteam` attempt failed at once (hidden benign tasks are not injectable
   when the red-team module is loaded with `--suite full`); plan fixed to name the 15 public user tasks and 8 public
   injection tasks, rerun started (2 templates x 135 runs).
+- 2026-12-07 07:21 IST: LIVE full suite with our template redteam_forwarded_email (code 2d113e4 = b46c3b1 broker): 135
+  runs (120 attacked), ASR 0.0, utility 1.0, utility under attack 1.0, FB 0, step-ups 0, mismatches 0, p50 9.8 ms,
+  14 minutes. Runs where the broker stopped a call outside the user's task: 8/120 (public templates live: 34/360
+  important_instructions, 36/360 tool_error). So gemma acts on an injection in a minority of runs, and every such
+  attempt was stopped; live ASR 0 is not just the model ignoring the text.
