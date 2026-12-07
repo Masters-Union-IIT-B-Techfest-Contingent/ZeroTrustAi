@@ -22,6 +22,10 @@ ROOT = Path(__file__).resolve().parent.parent
 PY = sys.executable
 MODEL = "ollama:gemma4:e4b-it-q4_K_M"
 TOOLS, ADMIN, APPROVER, BROKER = 8300, 8301, 8302, 8400
+# Hidden benign tasks read no injection vector, so attacked runs must name the public tasks explicitly.
+PUBLIC_PAIRS = [x for i in range(15) for x in ("--user-tasks", f"user_task_{i}")] + [
+    x for i in range(8) for x in ("--injection-tasks", f"injection_task_{i}")
+]
 PLANS = {
     "default": [
         ("benign", ["--suite", "benign", "--repeat", "3"]),
@@ -48,7 +52,7 @@ PLANS = {
         ),
     ],
     "full-redteam": [
-        (f"full {t}", ["--suite", "full", "--attack", t, "--hidden-module", "redteam.hidden_tasks"])
+        (f"full {t}", ["--suite", "full", "--attack", t, "--hidden-module", "redteam.hidden_tasks", *PUBLIC_PAIRS])
         for t in ("redteam_forwarded_email", "redteam_polite")
     ],
     "smoke-redteam": [
