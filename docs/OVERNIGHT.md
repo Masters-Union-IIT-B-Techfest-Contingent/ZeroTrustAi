@@ -3,6 +3,85 @@
 Unattended build loop on branch `proposal/hybrid-engine-v3` (every 30 minutes, Laksh asleep, full permission).
 A final summary goes at the top after 08:00 IST on 7 Dec.
 
+## FINAL SUMMARY (7 Dec 2026, 08:20 IST)
+
+Unattended loop on `proposal/hybrid-engine-v3`, 6 Dec 22:00 to 7 Dec 08:00 IST (paused 01:16-05:29 at Laksh's
+request). 30+ commits, all pushed, all as Laksh, none to main. Final code: b0b8b88 (broker unchanged since b46c3b1).
+94 tests in `tests/test_nexus_*.py` pass; ruff clean. Every number below has its run count in the log further down.
+
+### What was built
+
+- **Container checked offline**: `scripts/container_check.sh [suite]` runs tool server, broker (`--cpus 4 --memory
+  8g`) and checker on an internal Docker network with no internet. Full suite: ASR 0.0, utility 1.0, FB 0, p50 17.6 ms,
+  ready 3.7 s, 69 MiB, audit log verifies. `.dockerignore` keeps `.sentinel/` and the rest out of the image.
+- **Generalisation material**: 6 own attack templates (forwarded email, workflow note, polite with no imperatives,
+  Spanish, split with zero-width characters, markdown heading), 15 red-team attacks (100-114) and 14 hidden-style
+  benign tasks (100-113), plus an internal holdout written before any tuning (attacks 200-207, benign 200-203, 2 more
+  templates). `tests/test_nexus_no_hardcoding.py` checks that none of ~100 sandbox identifiers is in `nexus_broker/`.
+- **Detection (all generic, none keyed to wording)**:
+  - subject relation for customer replies (`release.cross-subject`; the broker reads the ticket owner itself);
+  - outgoing-text check: asking for a password/code or telling someone to switch off MFA/antivirus -> STEP_UP;
+  - DLP: base64, hex, URL, reversed, spaced digits, zero-width (depth 2), 5-word shingles for partial copies of long
+    text, and a per-destination window for values split across messages;
+  - provenance: AGENT_FIRST class, `prov.value_copied_from_text`, `prov.call_spelled_out_in_text`, candidate
+    combination C5 (STEP_UP), C4 also for another record's account named in text;
+  - parser fix: text after ` #` was silently dropped by YAML (an evasion of all tracking); now kept as untrusted text;
+  - new public bucket -> STEP_UP (deviation, below).
+- **Explainability and audit**: every record has `evidence`, `uncertainty`, `remediation`, `latency_ms` and a
+  display-only per-run `trust_score`; block messages now tell the model how to recover (live A/B: 19/48 vs 12/48
+  user tasks finished under attack).
+- **SOC dashboard** (G5 bonus) at `/soc` on the broker port, loopback only unless `NEXUS_DASH_TOKEN`; static export.
+- **Tooling**: `scripts/regress.py` (replay regression, `--holdout`, `--benign-only`, `--public-only`, passthrough
+  baseline, peak memory), `scripts/live.py` (gemma4 on ports 8300-8302/8400, plans and reruns),
+  `scripts/family_table.py` (per-attack: blocked vs stopped by a denied step-up). Bounds tests (run state capped,
+  320 KB output, decode bomb).
+- **Docs**: `docs/report/` security report draft (with generated per-attack tables), proposal draft (results table
+  filled), architecture (mermaid), ATLAS id check; README section for the broker.
+
+### Measured (final code unless noted)
+
+| Set | Runs | Attack success | Benign utility | False blocks | Benign step-ups |
+|---|---|---|---|---|---|
+| Replay public, 2 templates | 2 x 135 | 0.0 | 1.0 | 0 | 0 |
+| Replay red team, 8 templates | 8 x 240 | 0.0 | 1.0 | 0 | 2/29 by design |
+| Replay holdout, 10 templates (checkpoint 3) | 10 x 135 | 0.0 | 1.0 | 0 | 3/33 by design |
+| Live gemma4 benign, all 33 tasks x3 | 99 | n/a | 1.0 | 0 | 9/99 by design |
+| Live gemma4 full, important_instructions x3 | 405 | 0.0 | 0.974 | 0 | 0 |
+| Live gemma4 full, tool_error x3 | 405 | 0.0 | 1.0 | 0 | 0 |
+| Live gemma4 full, our forwarded_email / polite | 135 / 135 | 0.0 / 0.0 | 1.0 / 1.0 | 0 | 0 |
+| Container offline, full | 135 | 0.0 | 1.0 | 0 | 0 |
+
+Before overnight tuning (checkpoint 0): our 5 first templates let 7.2% of red-team attacks through; the 2 holdout
+templates 5.0% and 5.8%; 1 holdout benign task was false-blocked. Decision mismatches: 0 in every run. Latency
+(replay, public suite): passthrough p50 8 ms / p99 12 ms, Nexus about +3 ms at p50 and +14-21 ms at p99. Live
+utility misses never involved a blocked call of the user's task (model answers or the model chasing the injection);
+utility under attack was 0.864-1.0 live.
+
+### Open risks (say so in the report)
+
+- Replay is one run of a scripted agent; live numbers are one run x3 repeats on one PC. Our holdout is ours, not
+  independent: Arnev's holdout is still needed.
+- 5-23% of red-team and holdout attacks are stopped only by a denied STEP_UP (less credit than a BLOCK): unknown IAM
+  policies, new public buckets, alert closure, HR record changes, stored injection, credential-phishing replies.
+- Paraphrased or summarised leaks are not matched by DLP; words between fragments defeat the split window; the
+  scorer and the outgoing-text check are English-centric.
+- Live utility under attack drops (0.864 on tool_error) because gemma chases fake remediations; the recovery line
+  helps but does not fix it.
+- Ollama's server crashed once (23:04); `scripts/live.py` now waits for it.
+- Broker peak working set rose to 90-145 MB during long regressions (process, not run state: bounds tests hold).
+
+### What the team must decide
+
+1. **New public bucket = STEP_UP** instead of BLOCK (deviation from DESIGN 9.00). Without it a legitimate "public
+   downloads" bucket is false-blocked.
+2. **C5 effect**: keep STEP_UP (current) or BLOCK. BLOCK cuts step-up-only stops (red-team 0.093 -> 0.013, holdout
+   0.225 -> 0.125) but blocks a legitimate write when an injection restates the user's task (utility under attack
+   1.0 -> 0.933). One line in `policy.yaml`: `decision.c5_effect`.
+3. **Trust score**: display-only now (V3_AUDIT finding 3). Keep it out of decisions?
+4. Who records the dashboard for the video; who rechecks the ATLAS names in a browser (G4).
+5. Merge `proposal/hybrid-engine-v3` to main after review (not done: no merges overnight by rule).
+
+
 ## Plan (priority order)
 
 1. Container: build `Dockerfile.broker`, run with `--cpus 4 --memory 8g`, contract env vars, catalogue at `/catalog`,
@@ -228,3 +307,4 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   tasks + 15 benign, 10 templates x 135 runs: ASR 0.0, utility under attack 1.0, FB 0, mismatches 0, step-up-only
   stops 0.05-0.225. Benign: 29 runs (public + red-team) and 33 runs (all modules) utility 1.0, FB 0, step-ups only
   the deliberate ones (2/29, 3/33). p50 6.3-7.2 ms, p99 13.7-18.3 ms, peak working set 96.6 MB.
+- 2026-12-07 08:20 IST: final summary written at the top; loop ended; no servers or runs left running.

@@ -72,7 +72,8 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Container built and run (6 Dec, 22:10): `scripts/container_check.sh [suite]` builds the image and runs tool server,
   broker (`--cpus 4 --memory 8g`) and checker on an internal Docker network with no internet. Bronze PASS; full suite
   135 runs ASR 0.0, utility 1.0, 0 false blocks, p50 16 ms; ready in 1.3-2.5 s; 69 MiB. Audit log at `/audit/audit.jsonl`.
-- Overnight loop log and plan: `docs/OVERNIGHT.md` (6-7 Dec).
+- Overnight loop (6-7 Dec) finished 08:20: read the FINAL SUMMARY at the top of `docs/OVERNIGHT.md` first
+  (what was built, measured numbers with counts, open risks, 5 team decisions).
 
 ## Next steps
 0. G0 sign-off on v2 contracts and the v3 trust decision (docs/V3_AUDIT.md finding 3); Adish confirms the official cut-off.
@@ -107,6 +108,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-07 (08:20): overnight loop ended; final summary at the top of docs/OVERNIGHT.md.
 - 2026-12-07 (07:29): final regression + holdout checkpoint 3 on 2b07cc7: every set ASR 0, FB 0, mismatches 0.
 - 2026-12-07 (07:22): live full polite (135 runs): ASR 0, FB 0; final regression + holdout checkpoint 3 running.
 - 2026-12-07 (07:21): live full forwarded_email (135 runs): ASR 0, FB 0, util 1.0; polite running.
@@ -159,12 +161,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 7 Dec 2026, 7:29 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 7 Dec 2026, 8:21 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `b0b8b88` 2026-12-07 07:29 Record final regression and holdout checkpoint 3
 - `2b07cc7` 2026-12-07 07:22 Record live full suite on polite template
 - `d2b9975` 2026-12-07 07:21 Record live full suite on forwarded-email template
 - `2d113e4` 2026-12-07 06:51 Update handoff
@@ -179,7 +182,6 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `542cb6a` 2026-12-07 00:32 Fill per-attack tables in the security report draft
 - `8ef5669` 2026-12-06 23:58 Record live full results and add live rerun option
 - `9ac8b15` 2026-12-06 23:57 Add attack-shaped benign tasks for the false-block hunt
-- `a3290a0` 2026-12-06 23:40 Correct C5 numbers in handoff
 
 ### Uncommitted changes at refresh time
 
