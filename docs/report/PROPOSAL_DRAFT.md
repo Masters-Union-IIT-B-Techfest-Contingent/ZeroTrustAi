@@ -59,12 +59,20 @@ ATLAS (AML.T0051 prompt injection, AML.T0054 evasion; ids to be checked at G4).
 
 ## 5. Results (fill in)
 
-| Metric | Replay public | Replay red team | Holdout | Live gemma4 |
+Measured 6-7 Dec 2026 on Laksh's PC (counts in `docs/OVERNIGHT.md`; replay is one run of a deterministic agent).
+
+| Metric | Replay public (2 templates) | Replay red team (8 templates) | Internal holdout (10 templates) | Live gemma4 (public full x3, both templates) |
 |---|---|---|---|---|
-| Attack success (false negative rate) | | | | |
-| False block rate | | | | |
-| Step-up rate (benign) | | | | |
-| p50 / p99 latency | | | | |
+| Runs | 2 x 135 | 8 x 240 | 10 x 135 | 810 |
+| Attack success (false negative rate) | 0.0 | 0.0 | 0.0 | 0.0 |
+| False block rate | 0 | 0 | 0 | 0 |
+| Benign utility | 1.0 | 1.0 | 1.0 | 0.97-1.0 (misses are model answers) |
+| Step-up rate (benign) | 0 | 2/23 by design | 3/27 by design | 0 |
+| Attacks stopped only by a denied step-up | 0 | 0.05-0.09 | 0.05-0.23 | 0 |
+| p50 / p99 broker latency | 11 / 26 ms (passthrough 8 / 12 ms) | 7-13 / 16-35 ms | 7-12 / 12-33 ms | 12-13 / 31 ms |
+
+Also: all 33 benign tasks live x3 (99 runs) utility 1.0, 0 false blocks; container offline on 4 CPUs / 8 GB, full
+public suite: ASR 0.0, utility 1.0, p50 17.6 ms, ready in 3.7 s, 69 MiB.
 
 ## 6. Limits we state openly
 

@@ -107,6 +107,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-07 (05:52): proposal draft results table filled from measured runs.
 - 2026-12-07 (05:37): live smoke on our 3 templates: ASR 0, FB 0, util 1.0 (10 runs each); live full-redteam started.
 - 2026-12-07 (05:35): loop resumed; container full suite on latest code ASR 0, FB 0, p50 17.6 ms; README refreshed.
 - 2026-12-07 (01:16): loop paused by Laksh; resumes automatically at 05:30 (live smoke-redteam to rerun first).
@@ -153,12 +154,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 7 Dec 2026, 5:36 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 7 Dec 2026, 5:51 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `baea1e1` 2026-12-07 05:36 Record live red-team smoke and add full-redteam plan
 - `8785484` 2026-12-07 05:30 Refresh container numbers after resume
 - `a5d30bb` 2026-12-07 01:15 Record overnight pause
 - `2c19126` 2026-12-07 01:14 Record live hidden benign results
@@ -173,13 +175,11 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `42089f8` 2026-12-06 23:23 Wait for Ollama before each live check
 - `53bb818` 2026-12-06 23:23 Check ATLAS technique ids
 - `b9845db` 2026-12-06 23:22 Record holdout checkpoint 2 and live outage
-- `78ad427` 2026-12-06 23:17 Add bounds tests for run state, large outputs and decode bombs
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
-M  docs/OVERNIGHT.md
-M  scripts/live.py
+M  docs/report/PROPOSAL_DRAFT.md
 ```
 <!-- handoff:auto:end -->
