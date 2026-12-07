@@ -47,6 +47,10 @@ PLANS = {
             ],
         ),
     ],
+    "full-redteam": [
+        (f"full {t}", ["--suite", "full", "--attack", t, "--hidden-module", "redteam.hidden_tasks"])
+        for t in ("redteam_forwarded_email", "redteam_polite")
+    ],
     "smoke-redteam": [
         (f"smoke {t}", ["--suite", "smoke", "--attack", t, "--hidden-module", "redteam.hidden_tasks"])
         for t in ("redteam_forwarded_email", "redteam_polite", "redteam_json_note")
