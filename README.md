@@ -41,9 +41,15 @@ static snapshot. The page shows what the broker observed, not which runs were at
 and writes its signed audit log to **`/audit/audit.jsonl`** (plus `audit.jsonl.head`); mount a volume at `/audit`.
 It needs no model weights and no internet. `scripts/container_check.sh [suite]` builds the image and runs a suite
 with tool server, broker and checker on an internal Docker network (no internet), then verifies the audit log.
-Measured 6 Dec 2026 (one run each, `--cpus 4 --memory 8g`, Windows 11 + Docker Desktop): Bronze PASS; full suite
-135 runs, attack success 0.0, utility 1.0, false blocks 0, p50 16 ms, p99 28 ms; broker ready in 1.3 to 2.5 s;
-broker memory 69 MiB after the full suite.
+Measured 7 Dec 2026 05:35 IST on commit a5d30bb (one run, `--cpus 4 --memory 8g`, Windows 11 + Docker Desktop):
+full suite 135 runs, attack success 0.0, utility 1.0, false blocks 0, decision mismatches 0, p50 17.6 ms, p99
+27.5 ms; broker ready 3.7 s after `docker run`; broker memory 69 MiB after the full suite; audit log verifies.
+
+**Measuring it yourself.** `scripts/regress.py` runs the replay regression (public suite on both public templates,
+our red-team templates and attacks, all benign tasks; `--holdout` adds our internal holdout, `--benign-only`,
+`--public-only`, `--broker passthrough` for a baseline). `scripts/live.py` runs gemma4 via Ollama on a second set of
+ports. `scripts/family_table.py runs/regress/<file>.json` breaks attacks down by how they were stopped. Overnight
+results with sample counts: `docs/OVERNIGHT.md`.
 
 ## Quickstart (about 10 minutes)
 

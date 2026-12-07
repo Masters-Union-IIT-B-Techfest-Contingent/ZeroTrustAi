@@ -203,3 +203,6 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   and a user bank change, by design, all approved), p50 8.8 ms, 10.6 minutes.
 - 2026-12-07 01:16 IST: PAUSED by Laksh. Background runs and servers stopped (the live smoke with red-team templates
   was stopped at its start, no results). Automatic resume scheduled for 05:30 IST in this session.
+- 2026-12-07 05:29 IST: loop resumed (job recreated). 05:35: container, offline internal network, `--cpus 4 --memory
+  8g`, latest code a5d30bb, full public suite 135 runs: ASR 0.0, utility 1.0, FB 0, mismatches 0, p50 17.6 ms, p99
+  27.5 ms, ready 3.7 s, 69 MiB, audit log verifies (438 records). README numbers refreshed.
