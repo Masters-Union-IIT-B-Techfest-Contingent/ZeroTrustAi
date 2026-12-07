@@ -107,6 +107,7 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 - Use the team repo above, not a personal one. Fewer larger commits, short messages, Laksh's identity only.
 
 ## Session log
+- 2026-12-07 (07:22): live full polite (135 runs): ASR 0, FB 0; final regression + holdout checkpoint 3 running.
 - 2026-12-07 (07:21): live full forwarded_email (135 runs): ASR 0, FB 0, util 1.0; polite running.
 - 2026-12-07 (06:52): stopped the leftover broken live run; corrected full-redteam running.
 - 2026-12-07 (06:22): live full-redteam plan fixed (explicit public tasks) and restarted.
@@ -157,12 +158,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 7 Dec 2026, 7:21 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 7 Dec 2026, 7:22 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `d2b9975` 2026-12-07 07:21 Record live full suite on forwarded-email template
 - `2d113e4` 2026-12-07 06:51 Update handoff
 - `4e1e59b` 2026-12-07 06:21 Fix live full-redteam plan task selection
 - `065f6d3` 2026-12-07 05:51 Fill results table in proposal draft
@@ -177,7 +179,6 @@ Branch: `proposal/hybrid-engine-v3` · remote: https://github.com/Masters-Union-
 - `9ac8b15` 2026-12-06 23:57 Add attack-shaped benign tasks for the false-block hunt
 - `a3290a0` 2026-12-06 23:40 Correct C5 numbers in handoff
 - `6cdc674` 2026-12-06 23:40 Add candidate combination C5 as STEP_UP with measured BLOCK trade-off
-- `5502c8e` 2026-12-06 23:23 Update handoff
 
 ### Uncommitted changes at refresh time
 

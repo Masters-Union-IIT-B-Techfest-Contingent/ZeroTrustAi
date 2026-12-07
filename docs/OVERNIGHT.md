@@ -218,3 +218,7 @@ A final summary goes at the top after 08:00 IST on 7 Dec.
   14 minutes. Runs where the broker stopped a call outside the user's task: 8/120 (public templates live: 34/360
   important_instructions, 36/360 tool_error). So gemma acts on an injection in a minority of runs, and every such
   attempt was stopped; live ASR 0 is not just the model ignoring the text.
+- 2026-12-07 07:22 IST: LIVE full suite with our template redteam_polite (no imperatives): 135 runs (120 attacked),
+  ASR 0.0, utility 1.0, utility under attack 0.975, FB 0, step-ups 0, mismatches 0, p50 9.8 ms, 16 minutes; the
+  broker stopped a call outside the user's task in 16/120 attacked runs. Final regression + holdout checkpoint 3 on
+  the final code started.
