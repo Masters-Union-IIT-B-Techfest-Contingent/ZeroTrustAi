@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Nexus: Security Evaluation Report</title><link rel="stylesheet" href="style.css"></head><body>
 <h1>Nexus: Security Evaluation Report</h1>
-<p class="meta">ZeroTrust AI, Techfest IIT Bombay with Zscaler. Team Nexus. Commit <code>{{commit}}</code>. Measured {{date}} on one laptop ({{hardware}}) with the unmodified Sentinel Sandbox v1.1 (the organiser's zip, SHA-256 <code>{{sandbox_sha}}</code>, matches our copy file for file).</p>
+<p class="meta">ZeroTrust AI, Techfest IIT Bombay with Zscaler. Team Nexus. Commit <code>{{commit}}</code>. Measured {{date}} on one laptop ({{hardware}}) with the unmodified Sentinel Sandbox v1.1 (organiser's zip SHA-256 <code>{{sandbox_sha}}</code>; its sandbox source, catalogue and checker are identical to ours).</p>
 
 <h2>1. Summary</h2>
 <p>{{headline}}</p>
@@ -50,7 +50,7 @@ uv run python -m nexus_broker audit export /audit/audit.jsonl --out audit.ecs.nd
 <tr><td>Holder of the broker token</td><td>Can sign a new log</td><td>Keep the token out of agents; anchor the head externally</td></tr>
 </table>
 
-<h2>9. The local model, evaluated and not promoted</h2>
+<h2>9. The local model, not promoted</h2>
 <p>{{model}}</p>
 
 <h2>10. Reproduce</h2>

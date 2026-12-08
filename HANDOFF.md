@@ -115,6 +115,7 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 
 ### Last 15 commits
 
+- `601a2bd` 2026-12-08 21:54 Add script that saves the Bronze proof for the submitted commit
 - `0471de9` 2026-12-08 21:54 Add materials index and Bronze proof pages, fix diagram labels and page fit
 - `9a76bca` 2026-12-08 19:36 Update handoff, save final run evidence, correct model wording
 - `cebd29c` 2026-12-08 19:22 Tidy video recorder
@@ -129,13 +130,11 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `d87d502` 2026-12-08 18:34 Close audit findings in policy, DLP, engine, proxy and dashboard
 - `917b4db` 2026-12-08 18:34 Add finance, redaction and local model modules
 - `83cd06e` 2026-12-08 04:44 docs: add frozen NEXUS final implementation handoff and release gates
-- `46761bf` 2026-12-07 08:21 Add overnight final summary
 
 ### Uncommitted changes at refresh time
 
 ```
-M docs/submission/report.html
-A  scripts/final_evidence.py
+M  docs/submission/report.html
 ?? colab/
 ?? docs/submission/evidence/final/
 ?? docs/submission/results.json
