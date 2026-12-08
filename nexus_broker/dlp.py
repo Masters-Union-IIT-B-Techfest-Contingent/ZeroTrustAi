@@ -158,7 +158,8 @@ def occurrences(output: str, source: Source, min_len: int = 4, field_classes: di
         src = Source(cls, source.resource, subject, name)
         broad = ORDER.get(cls, 3) >= ORDER["Confidential"]
         if broad:
-            if _worth_fingerprinting(text, min_len):
+            person = name == "name" and len(text.split()) >= 2 and len(text) >= 6
+            if person or _worth_fingerprinting(text, min_len):
                 yield squash(text), src
         elif _distinctive(text, name):
             yield squash(text), src

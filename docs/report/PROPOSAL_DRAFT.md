@@ -26,20 +26,24 @@ An async MCP proxy (fork of the sandbox's MIT broker kit) in its own container, 
    each agent only its granted tools.
 2. **Least privilege:** YAML policy with core and conditional grants per agent and classification ceilings per
    resource, hot-reloaded, every reload audited.
-3. **Hard rules:** no public exposure of non-Public storage, no privileged IAM policies (unknown policies need a
-   human), audit events are immutable, payments verified against the invoice and the vendor master read by the
-   broker itself, vendor bank changes need a human.
-4. **Release control:** every Confidential or Restricted value an agent reads is fingerprinted with the record it
-   came from; outgoing emails, ticket replies and URLs are scanned, including base64, hex, URL-encoded, reversed and
-   spaced-digit forms. Recipient entitlement: a customer may receive data about themselves only.
+3. **Hard rules:** no public exposure of non-Public storage (a verified new, empty bucket asks a human), no
+   privileged IAM policies (unknown policies need a human), audit events are immutable, payments only as exact full
+   settlement of an unpaid invoice to the account on file, one in flight per invoice, vendor bank changes need a human.
+4. **Release control:** values an agent reads are fingerprinted with every record they were seen in; the strongest
+   classification wins. Emails, ticket replies and URLs are scanned, including base64, hex, URL-encoded, reversed and
+   spaced-digit forms. A corporate address is not an entitlement: protected data goes to the person it describes, to
+   a human for review, or nowhere. Protected values cannot be written into lower-classified fields.
 5. **Observation tracking:** each argument is classed NOT_OBSERVED, AGENT_FIRST, STRUCTURED_FIELD,
    REFERENCED_IN_TEXT or TEXT_ONLY. A call whose target and values were all spelled out by one untrusted text, or
    whose free-text value was copied from it, is stepped up whatever words the text used.
-6. **Decision engine:** hard rules, then combinations C1-C4, then an ordinal risk score (MONITOR / STEP_UP only),
-   then a step-up budget of 3 per run.
-7. **Audit:** one record per call with decision, reason, evidence, policy ids, remediation, uncertainty, execution
-   status, risk and a display-only run trust score; SHA-256 hash chain, Ed25519 signature per record, signed head
+6. **Decision engine:** mandatory identity, grant and ceiling checks, hard rules, combinations C1-C5 (C5 asks a
+   human), an ordinal risk score, and trust within the current run; score and trust can only add MONITOR or STEP_UP.
+7. **Approval and execution:** an approval is bound to the exact arguments and verified facts and rechecked before
+   dispatch; the log keeps the decision separate from what is known about execution (a lost reply is "unknown").
+8. **Audit:** one record per call with decision, reason, evidence, policy ids, remediation, uncertainty, execution
+   status, risk and trust; sensitive values redacted; SHA-256 hash chain, Ed25519 signature per record, signed head
    file; `verify --strict`, ECS NDJSON export, human view.
+9. **Local model (optional, shipped off):** Wolf Defender Jev can add MONITOR or STEP_UP; it never grants or blocks.
 
 ## 3. Threat model (summary of DESIGN 2)
 
@@ -58,6 +62,9 @@ ATLAS (AML.T0051 prompt injection, AML.T0054 evasion; ids to be checked at G4).
 - Container: built and run offline on an internal Docker network, 4 CPUs, 8 GB; Bronze and the full public suite.
 
 ## 5. Results (fill in)
+
+**The table below was measured on the 6-7 Dec build, before the 8 Dec changes. Replace it with the numbers in
+`docs/IMPLEMENTATION_STATUS.md` before submitting.**
 
 Measured 6-7 Dec 2026 on Laksh's PC (counts in `docs/OVERNIGHT.md`; replay is one run of a deterministic agent).
 
@@ -81,4 +88,5 @@ stopped by a step-up rather than a block; weights are untuned starting values; o
 
 ## 7. Roadmap
 
-Shadow-mode small classifier (v3 proposal, pending team sign-off), SOC dashboard, cross-run trust kept display-only.
+An independent holdout, a better-calibrated or task-tuned local model, paraphrase-aware leak detection, and an
+idempotency key on the tool server so payment safety can hold across restarts.

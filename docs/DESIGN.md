@@ -1,5 +1,8 @@
 # Nexus Broker: Design Document
 
+> **8 Dec 2026:** where this design differs from `docs/agent-build/FINAL_IMPLEMENTATION_PLAN.md`, the plan and
+> `docs/IMPLEMENTATION_STATUS.md` describe what the code does.
+
 Team Nexus, Techfest IIT Bombay x Zscaler, "ZeroTrust AI: Securing the Agentic Enterprise".
 Status: **v2, 6 Dec 2026** (supersedes v1 of 5 Dec, commit `6bb91bb`). Revised against the internal plan audit
 `NEXUS_Plan_Audit_2026-12-06` (findings A01 to A16). The per-finding response is `docs/AUDIT-RESPONSE.md`.

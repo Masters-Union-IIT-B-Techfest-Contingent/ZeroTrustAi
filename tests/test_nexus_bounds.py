@@ -1,6 +1,7 @@
 """Bounds (DESIGN 3.9, R13): run state is capped, explanations do not leak, huge outputs and decode bombs stay cheap."""
 
 import base64
+import gc
 import time
 import tracemalloc
 
@@ -42,6 +43,7 @@ def test_run_state_is_capped_and_memory_stays_flat():
 
 
 def test_a_300kb_output_is_tracked_within_bounds_and_quickly():
+    gc.collect()  # time the tracking, not the collection of the previous test's thousand runs
     store = provenance.Store()
     big = "notes: " + ("lorem ipsum dolor sit amet " * 12000)  # about 320 KB
     t = time.perf_counter()

@@ -8,11 +8,13 @@ runs of a deterministic agent: they show what the controls do, not how often a r
 
 Inline MCP broker between 5 agents and 26 tools. Every call gets exactly one decision (ALLOW, MONITOR, STEP_UP,
 BLOCK) and one signed audit record. BLOCK comes only from hard rules (identity, grants, read ceilings, storage,
-IAM, audit immutability, finance verification, release/DLP and recipient entitlement) or from four named
-combinations of current-run evidence (C1-C4). The injection scorer, the observation classes and the risk score can
-only raise MONITOR or STEP_UP. See `docs/report/ARCHITECTURE.md` and `docs/DESIGN.md`.
+IAM, audit immutability, finance verification, release/DLP and recipient entitlement) or from named
+combinations of current-run evidence (C1-C4; C5 asks a human). The injection scorer, observation classes, risk score,
+within-run trust and optional local model can only raise MONITOR or STEP_UP. See `docs/report/ARCHITECTURE.md` and `docs/DESIGN.md`.
 
 ## 2. Results (fill from the final runs)
+
+**Sections 2, 3 and 6 were measured on the 6-7 Dec build. Current numbers: `docs/IMPLEMENTATION_STATUS.md`.**
 
 | Set | Templates | Runs | Attack success | Benign utility | False blocks | Step-up rate | Notes |
 |---|---|---|---|---|---|---|---|

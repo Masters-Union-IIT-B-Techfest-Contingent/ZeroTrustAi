@@ -51,7 +51,7 @@ flowchart TD
     AP -- approved --> X[Dispatch]
     F -- ALLOW / MONITOR --> X
     X --> N[Inspect output: fingerprint Confidential and<br/>Restricted values with their record id,<br/>track observations, redact instruction-like text]
-    N --> R[Audit record: decision, reason, policy ids,<br/>signals, risk, run trust display-only, hashes]
+    N --> R[Audit record: decision, reason, policy ids,<br/>signals, risk, run trust, hashes]
 ```
 
 ## Audit chain

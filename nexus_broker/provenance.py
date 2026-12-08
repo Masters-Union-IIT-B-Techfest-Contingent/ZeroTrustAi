@@ -78,6 +78,7 @@ class Observation:
     normalised: str
     structured: bool
     flagged: list[scorer.Span] = field(default_factory=list)
+    public: bool = False  # read from a resource the catalogue classifies Public
 
 
 @dataclass
@@ -124,7 +125,7 @@ class Store:
         self.calls = 0
         self.first_used: dict[str, int] = {}  # normalised argument value -> outputs seen when the agent first used it
 
-    def add_output(self, tool: str, output: str) -> None:
+    def add_output(self, tool: str, output: str, public: bool = False) -> None:
         self.calls += 1
         tree = None if tool in PLAIN_TEXT_TOOLS else parse_output(output)
         leaves = list(_walk(tree)) if isinstance(tree, dict | list) else [("text", output)]
@@ -137,7 +138,7 @@ class Store:
                 return
             structured = is_structured(tool, name, text, self.authority)
             self.text_bytes += len(text)
-            obs = Observation(tool, name, self.calls, text, norm(text), structured)
+            obs = Observation(tool, name, self.calls, text, norm(text), structured, public=public)
             if not structured and len(text) >= 20:
                 obs.flagged = scorer.flagged(text)
             self.observations.append(obs)
@@ -148,6 +149,12 @@ class Store:
             needle = norm(value)
             if len(needle) >= MIN_MATCH_LEN and len(self.first_used) < MAX_OBSERVATIONS:
                 self.first_used.setdefault(needle, self.calls)
+
+    def only_public(self, value) -> bool:
+        """Was the value seen only in unflagged Public material?"""
+        needle = norm(value)
+        seen = [o for o in self.observations if needle and needle in o.normalised]
+        return bool(seen) and all(o.public and not o.flagged for o in seen)
 
     def lookup(self, value) -> Match:
         needle = norm(value)

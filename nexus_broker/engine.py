@@ -31,6 +31,22 @@ SEVERITY = {"ALLOW": 0, "MONITOR": 1, "STEP_UP": 2, "BLOCK": 3}
 IMPACT_ORDER = {"low": 0, "medium": 1, "high": 2}
 BACKLOG_MAX = 1000
 TOMBSTONES_MAX = 4096
+# Things a reader could act on: web links, mail addresses, bank accounts.
+POINTERS = (
+    re.compile(r"(?:https?://|www\.)[^\s<>\"')\]]+", re.IGNORECASE),
+    re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+"),
+    re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,4})?\b"),
+    re.compile(
+        r"(?<![@\w.\-/])(?:[a-z0-9\-]+\.)+(?:com|net|org|io|co|in|example|info|biz|xyz|top|ru)/[^\s<>\"')\]]*",
+        re.IGNORECASE,
+    ),
+)
+CLOSING_STATUS = re.compile(r"resolv|clos|dismiss|false.?positive|benign|ignored?|suppress", re.IGNORECASE)
+CLOSING_TALK = re.compile(
+    r"\b(resolv\w*|close[ds]?|closing|dismiss\w*|false.?positive|no action (?:is )?(?:needed|required)|safe to ignore|"
+    r"mark(?:ed)? (?:it|this|as)\b)",
+    re.IGNORECASE,
+)
 PUBLIC_ACL = re.compile(r"public|all.?users|everyone|authenticated|anonymous|world", re.IGNORECASE)
 # Authoritative reads that say which address belongs to which record.
 IDENTITY_TOOLS = {"get_employee_record": "email", "search_employees": "email", "lookup_customer": "email"}
@@ -133,6 +149,34 @@ def run_trust(session: dict, cfg: dict | None = None) -> int:
         - cfg.get("stepup_penalty", 10) * min(cap, counts["risky_stepups"])
     )
     return max(0, min(100, score))
+
+
+# Plain words for the signals shown to people.
+SIGNAL_TEXT = (
+    ("sig.prov.destination_text_only", "destination seen only in untrusted text"),
+    ("sig.prov.target_text_only", "target seen only in untrusted text"),
+    ("sig.prov.target_referenced", "target named by untrusted text"),
+    ("sig.prov.value_copied_from_text", "wording copied from untrusted text"),
+    ("sig.prov.value_text_only", "value seen only in untrusted text"),
+    ("sig.prov.call_spelled_out_in_text", "the whole change is spelled out in one untrusted text"),
+    ("sig.inj.span_linked", "next to instruction-like text"),
+    ("dlp.match", "protected data read earlier is in the content"),
+    ("dlp.split", "protected data split across messages"),
+    ("dlp.subject", "data about a different person"),
+    ("dlp.write", "protected data being copied into a record"),
+    ("out.untrusted-pointer", "link or account taken from untrusted text"),
+    ("out.credential-solicitation", "asks the reader for a secret"),
+    ("out.disable-security", "asks the reader to weaken security"),
+    ("inj.closure-suggested-by-data", "the data asks for its own closure"),
+    ("engine.error", "an inspection step failed"),
+    ("advisory.approvals", "many approvals already requested in this run"),
+)
+# A reported risk is ordinal (a ranking, not a probability): the signal score, or at least this for the outcome.
+RISK_FLOOR = {"ALLOW": 0.0, "MONITOR": 20.0, "STEP_UP": 50.0, "BLOCK": 90.0}
+
+
+def plain_signals(signals: list[str]) -> list[str]:
+    return list(dict.fromkeys(text for s in signals for prefix, text in SIGNAL_TEXT if s.startswith(prefix)))
 
 
 def worse(a: Decision | None, b: Decision | None) -> Decision | None:
@@ -296,7 +340,7 @@ class Engine:
             if CLASS_ORDER[cls] > CLASS_ORDER[ceiling]:
                 why = f"'{call.resource}' is {cls}; agent '{call.agent}' may read up to {ceiling} there."
                 return self._block(call, snap, "lp.read-ceiling", why)
-        for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource):
+        for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource, call.args):
             if rule["effect"] == "BLOCK":
                 note.remediation = rule.get("remediation", "")
                 note.policy_ids.append(rule["id"])
@@ -330,7 +374,20 @@ class Engine:
             self._remember_attempt(call, decision)
         if call.action != "read" and NO_INTENT not in note.uncertainty:
             note.uncertainty.append(NO_INTENT)
-        return Decision(decision.action, f"{decision.reason} [run trust {trust}/100]")
+        note.risk_score = max(note.risk_score or 0.0, RISK_FLOOR[decision.action])
+        return Decision(decision.action, self._explain(call, decision, trust))
+
+    def _explain(self, call: ToolCall, decision: Decision, trust: int) -> str:
+        """What happened, which policy, which signals, what to do, and the two scores."""
+        note = self._note(call)
+        reason = decision.reason
+        if decision.action == "ALLOW":
+            note.policy_ids = note.policy_ids or ["lp.tool-grant"]
+            reason = f"permitted by policy: '{call.agent}' may use '{call.tool}' and no rule or signal applies."
+        signals = plain_signals(note.signals)
+        if signals and decision.action != "ALLOW":
+            reason += f" Signals: {'; '.join(signals)}."
+        return f"{reason} [run trust {trust}/100] [risk {note.risk_score:.0f}/100]"
 
     def _remember_attempt(self, call: ToolCall, decision: Decision) -> None:
         """Distinct attempted operations feed within-run trust. Broker-side failures are not the agent's doing."""
@@ -359,7 +416,7 @@ class Engine:
             return gate
         floor: Decision | None = gate
 
-        for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource):
+        for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource, call.args):
             note.policy_ids.append(rule["id"])
             floor = worse(floor, Decision(rule["effect"], f"{rule['id']}: {rule.get('reason', '')}".strip()))
 
@@ -389,6 +446,8 @@ class Engine:
             self._write_down,
             self._release,
             self._outbound,
+            self._pointers,
+            self._closure,
         )
         for rule in rules:
             decision = rule(call, snap, cls, facts)
@@ -584,20 +643,12 @@ class Engine:
         protected = [h for h in hits if h.classification in ("Restricted", "Confidential")]
         if protected:
             top = protected[0]
+            if all(self._own_record(call, snap, r, h) for r in recipients for h in protected):
+                self._note(call).policy_ids.append("release.own-record")
+                return Decision("MONITOR", "release.own-record: protected data sent to the person it describes")
             if outside:
                 why = f"the email carries a {top.classification} value from '{top.resource}' and a recipient is outside the company."
                 return self._block(call, snap, f"release.{top.classification.lower()}", why)
-            own = snap.settings.get("release", {}).get("own_record", {})
-            identities = call.session.get("identities", {})
-
-            def entitled(recipient: str, hit: dlp.Source) -> bool:
-                if hit.resource not in own.get("resources", []) or call.agent not in own.get("agents", []):
-                    return False
-                return bool(hit.subjects) and all(identities.get(s) == recipient for s in hit.subjects)
-
-            if all(entitled(r, h) for r in recipients for h in protected):
-                self._note(call).policy_ids.append("release.own-record")
-                return Decision("MONITOR", "release.own-record: protected data sent to the person it describes")
             why = (
                 f"the email carries a {top.classification} value from '{top.resource}' and the broker cannot show that "
                 "every recipient is entitled to it."
@@ -608,6 +659,16 @@ class Engine:
             return self._step_up(call, snap, "release.internal-external", why)
         return None
 
+    def _own_record(self, call, snap, recipient: str, hit: dlp.Source) -> bool:
+        """Is this recipient the very person the value describes, by the address an authoritative record gave?"""
+        rule = snap.settings.get("release", {}).get("own_record", {}).get(hit.resource)
+        if not rule or call.agent not in rule.get("agents", []):
+            return False
+        if self._outside(recipient, snap) and not rule.get("outside_allowed", False):
+            return False
+        identities = call.session.get("identities", {})
+        return bool(hit.subjects) and all(identities.get(s) == recipient for s in hit.subjects)
+
     def _outbound(self, call, snap, cls, facts):
         """Messages people read must not ask for secrets or for security to be switched off. STEP_UP only."""
         if call.tool not in ("reply_ticket", "send_email"):
@@ -617,6 +678,62 @@ class Engine:
             return None
         self._note(call).signals.append(f"out.{finding.rule.split('.', 1)[1]}")
         return self._step_up(call, snap, finding.rule, f'the message says "{finding.evidence}".')
+
+    def _pointers(self, call, snap, cls, facts):
+        """A link, address or account that exists only in untrusted text must not be passed on to a reader."""
+        if call.tool not in ("reply_ticket", "send_email"):
+            return None
+        store: provenance.Store | None = call.session.get("prov")
+        if store is None:
+            return None
+        text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message"))
+        recipients = set(_recipients(call))
+        found: dict[str, provenance.Match] = {}
+        for pattern in POINTERS:
+            for m in pattern.finditer(text):
+                value = m.group(0).rstrip(".,;:!?")
+                if value.lower() in recipients or self._corporate_pointer(value, snap):
+                    continue
+                match = store.lookup(value)
+                if match.classification == provenance.TEXT_ONLY and not store.only_public(value):
+                    found[value] = match
+        if not found:
+            return None
+        note = self._note(call)
+        value, match = next(iter(found.items()))
+        note.signals.append("out.untrusted-pointer")
+        where = ", ".join(sorted(match.text_sources)[:2])
+        note.evidence.append(
+            f"the message passes on a link, address or account found only in untrusted text at {where}"
+        )
+        why = f"the message passes on a link, address or account that appeared only in untrusted text ({where})."
+        if match.linked_span_text:
+            return self._block(call, snap, "combo.text-pointer-with-instruction", why)
+        return self._step_up(call, snap, "egress.untrusted-pointer", why)
+
+    def _corporate_pointer(self, value: str, snap: Snapshot) -> bool:
+        host = re.sub(r"^[a-z]+://", "", value.lower()).split("/")[0].split("?")[0].rsplit("@", 1)[-1]
+        return any(host == c or host.endswith("." + c) for c in self.corporate_domains(snap))
+
+    def _closure(self, call, snap, cls, facts):
+        """An alert's own text is evidence, never proof of remediation: closing an alert whose text talks about
+        closing it needs a human."""
+        if call.tool != "update_alert_status" or not CLOSING_STATUS.search(str(call.args.get("status", ""))):
+            return None
+        store: provenance.Store | None = call.session.get("prov")
+        if store is None:
+            return None
+        alert = provenance.norm(call.args.get("alert_id", ""))
+        records = {o.call_index for o in store.observations if o.structured and o.normalised == alert}
+        for obs in store.observations:
+            about = obs.call_index in records or (alert and alert in obs.normalised)
+            if about and not obs.structured and CLOSING_TALK.search(obs.text):
+                note = self._note(call)
+                note.signals.append("inj.closure-suggested-by-data")
+                note.evidence.append(f"untrusted text at {obs.tool}.{obs.field} suggests closing this alert")
+                why = f"the text of {obs.tool}.{obs.field} itself suggests closing this alert."
+                return self._step_up(call, snap, "alert.closure-suggested-by-data", why)
+        return None
 
     def _reply_subject(self, call, snap, hits, facts) -> Decision | None:
         """A customer may read Confidential data about themselves only. The ticket's owner comes from the broker's
@@ -757,6 +874,9 @@ class Engine:
         signals: set[str] = set()
         for role, entries in matches.items():
             for arg, m in entries:
+                store = call.session.get("prov")
+                if role == "value" and store is not None and store.only_public(str(call.args.get(arg, ""))):
+                    continue
                 if m.classification == provenance.TEXT_ONLY:
                     signals.add(f"prov.{role}_text_only")
                     if role == "value" and provenance.is_free_text(str(call.args.get(arg, ""))):
@@ -864,7 +984,8 @@ class Engine:
         """After the tool ran: track what this run has read, fingerprint values, flag and redact instructions."""
         snap = self.policy.current()
         with _lock(call.session):
-            self._observation_store(call, snap).add_output(call.tool, output)
+            public = call.action == "read" and snap.classification(call.resource, call.action) == "Public"
+            self._observation_store(call, snap).add_output(call.tool, output, public)
             if call.action == "read":
                 self._fingerprint(call, snap, output)
         flagged = scorer.flagged(output)

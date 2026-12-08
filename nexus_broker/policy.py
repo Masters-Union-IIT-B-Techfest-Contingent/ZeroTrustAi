@@ -3,6 +3,7 @@ together as one immutable, versioned object. A bad update keeps the last good sn
 
 import fnmatch
 import hashlib
+import math
 import os
 import re
 import threading
@@ -17,10 +18,13 @@ from sentinel_sandbox.catalog import catalog_dir
 POLICY_FILE = Path(os.environ.get("NEXUS_POLICY_FILE") or Path(__file__).parent / "policy" / "policy.yaml")
 CLASS_ORDER = {"Public": 0, "Internal": 1, "Confidential": 2, "Restricted": 3}
 TOP_KEYS = {"version", "policy_version", "settings", "agents", "tools", "remediation", "rules"}
-OVERLAY_KEYS = {"version", "rules"}
+OVERLAY_KEYS = {"version", "rules", "agents"}
 FAIL_MODES = {"open", "closed"}
 EFFECTS = {"BLOCK", "STEP_UP", "MONITOR"}
-RULE_KEYS = {"id", "agents", "except_agents", "tools", "actions", "resources", "effect", "reason", "remediation"}
+RULE_KEYS = {
+    "id", "agents", "except_agents", "tools", "actions", "resources", "when", "effect", "reason", "remediation",
+}  # fmt: skip
+WHEN_TESTS = ("above", "at_least", "equals", "contains", "matches")
 CATALOGUE = ("agents", "resources", "tools")
 
 
@@ -65,7 +69,7 @@ class Snapshot:
     def owner(self, resource: str) -> str | None:
         return self.resources_catalogue.get("resources", {}).get(resource, {}).get("owner")
 
-    def matching_rules(self, agent: str, tool: str, action: str, resource: str) -> list[dict]:
+    def matching_rules(self, agent: str, tool: str, action: str, resource: str, args: dict | None = None) -> list[dict]:
         """Administrative rules whose selectors all match. An absent selector matches everything."""
         out = []
         for rule in self.rules:
@@ -79,8 +83,31 @@ class Snapshot:
                 continue
             if "resources" in rule and not any(fnmatch.fnmatchcase(resource, p) for p in rule["resources"]):
                 continue
+            if not all(_condition(c, args or {}) for c in rule.get("when", [])):
+                continue
             out.append(rule)
         return out
+
+
+def _condition(cond: dict, args: dict) -> bool:
+    """One test on one argument. A number that cannot be read counts as meeting a threshold: unknown is not small."""
+    value = args.get(cond["arg"])
+    if "above" in cond or "at_least" in cond:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return value is not None
+        if math.isnan(number):
+            return True
+        return number > cond["above"] if "above" in cond else number >= cond["at_least"]
+    if value is None:
+        return False
+    text = str(value).lower()
+    if "equals" in cond:
+        return text == str(cond["equals"]).lower()
+    if "contains" in cond:
+        return str(cond["contains"]).lower() in text
+    return re.search(cond["matches"], str(value)) is not None
 
 
 def _validate_rules(rules: object, where: str) -> list[dict]:
@@ -99,6 +126,17 @@ def _validate_rules(rules: object, where: str) -> list[dict]:
         for key in ("agents", "except_agents", "tools", "actions", "resources"):
             if key in rule and not isinstance(rule[key], list):
                 raise PolicyError(f"{where}: rule {rule['id']}: {key} must be a list")
+        conditions = rule.get("when", [])
+        if not isinstance(conditions, list):
+            raise PolicyError(f"{where}: rule {rule['id']}: when must be a list")
+        for cond in conditions:
+            tests = [t for t in WHEN_TESTS if isinstance(cond, dict) and t in cond]
+            if len(tests) != 1 or not isinstance(cond.get("arg"), str) or set(cond) != {"arg", tests[0]}:
+                raise PolicyError(f"{where}: rule {rule['id']}: each condition needs arg and one of {WHEN_TESTS}")
+            if tests[0] in ("above", "at_least") and not isinstance(cond[tests[0]], int | float):
+                raise PolicyError(f"{where}: rule {rule['id']}: {tests[0]} needs a number")
+            if tests[0] == "matches":
+                re.compile(cond["matches"])
         if rule["id"] in seen:
             raise PolicyError(f"{where}: duplicate rule id {rule['id']}")
         seen.add(rule["id"])
@@ -175,11 +213,13 @@ def load_snapshot(path: str | Path = POLICY_FILE) -> Snapshot:
         digest.update(extra_raw)
         extra = yaml.safe_load(extra_raw) or {}
         if not isinstance(extra, dict) or set(extra) - OVERLAY_KEYS:
-            raise PolicyError("overlay may only contain version and rules")
-        # Replacement by exact rule id. An overlay adds restrictions; it has no way to grant or to lower a hard deny.
+            raise PolicyError("overlay may only contain version, rules and agents")
+        # Rules and agents are replaced by exact id. Rules only restrict. An agent entry onboards or re-scopes an
+        # agent's grants; hard rules still apply to it, and it needs a token in the catalogue to be recognised.
         merged = {r["id"]: r for r in _validate_rules(data.get("rules"), "policy")}
         merged.update({r["id"]: r for r in _validate_rules(extra.get("rules"), "overlay")})
-        data = {**data, "rules": list(merged.values())}
+        agents = {**data["agents"], **(extra.get("agents") or {})}
+        data = _validate({**data, "agents": agents, "rules": list(merged.values())})
     catalogue = {}
     for name in CATALOGUE:
         blob = (catalog_dir() / f"{name}.yaml").read_bytes()

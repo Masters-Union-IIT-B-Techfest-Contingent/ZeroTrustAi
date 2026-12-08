@@ -1,0 +1,65 @@
+# Status against FINAL_IMPLEMENTATION_PLAN.md (8 Dec 2026)
+
+Branch `nexus/final-implementation`, from `proposal/hybrid-engine-v3` at 83cd06e. Words used as in the plan:
+IMPLEMENTED = exercised in the broker; MEASURED = run on this build with counts; nothing here is independently
+VALIDATED.
+
+## Audit findings F01-F20
+
+| ID | What the code does now | Check (tests/) |
+|---|---|---|
+| F01 | Decimal amounts; only the exact full invoice amount | `test_f01_*` |
+| F02 | One in-flight payment per invoice; an unknown outcome is never retried in the run | `test_f02_*` |
+| F03 | Protected data to the person it describes: MONITOR; to a colleague: STEP_UP; outside: BLOCK | `test_f03_*` |
+| F04 | Internal and Public values tracked with a narrow gate; Internal to outside: STEP_UP | `test_f04_*` |
+| F05 | Protected values cannot be written to a lower field or another person's record | `test_f05_*` |
+| F06 | Identity, grant and ceiling run before anything that can fail open | `test_f06_*` |
+| F07 | All places a value was seen are kept; strongest class wins; reclassification applies | `test_f07_*` |
+| F08 | `dispatched_unknown` with `executed: null` | `test_f02_f08_*` |
+| F09 | Evicted or truncated history is marked; egress then asks a human | `test_f09_*` |
+| F10 | Approval bound to arguments, policy and facts; rechecked before dispatch | `test_f10_*` |
+| F11 | Log keeps identifiers; free text, accounts, salaries, addresses redacted or masked | `test_f11_*` |
+| F12 | Authority per (tool, field) in policy | `test_f12_*` |
+| F13 | Model adapter with off / shadow / assisted; ships off (see below) | `test_semantic_engine.py` |
+| F14 | Policy, overlay and catalogue validated and swapped as one snapshot | `test_f14_*` |
+| F15 | Partly: replay numbers below; no image digest, no live run on this build unless listed | |
+| F16 | Partly: README and this file are current; DESIGN.md and report drafts carry notices, not rewrites | |
+| F17 | `/soc` accepts the token as a browser password; static export unchanged | `test_nexus_dashboard.py` |
+| F18 | No approval budget block; a warning signal after 3 | `test_f18_*` |
+| F19 | Tamper cases; strict mode needs key and head; no external anchoring | `test_f19_*` |
+| F20 | No time left: BLOCK before asking; after asking it stays STEP_UP | `test_f20_*` |
+
+Also fixed, not in the plan: a briefly locked head file (OneDrive, antivirus) made the next record reuse a sequence
+number, which broke the chain and then blocked legitimate writes.
+
+## Local model
+
+<!-- MODEL -->
+
+## Measured
+
+<!-- RESULTS -->
+
+## Not done (needs a person, or time)
+
+- Independent holdout written by someone else. Our holdout and red team are our own: a 0.0 attack success on them
+  says nothing certain about hidden attacks.
+- Live-model runs and offline container run on this build, unless listed under Measured.
+- Arc53 fallback model: not benchmarked.
+- 5-page proposal PDF, demo video, Drive links, making the repository public, portal submission.
+- Portal cut-off time: not established anywhere in the repository. Check the portal.
+
+## Behaviour changes the team should know
+
+- Corporate recipients now get STEP_UP for Confidential or Restricted data about someone else (was MONITOR).
+- Run trust now takes part in decisions (MONITOR or STEP_UP only); it was display-only.
+- Partial payments are blocked.
+- A vendor bank change is blocked if the broker cannot read the vendor record.
+- Calls without `X-Sentinel-Run` share no history.
+- Audit records no longer hold raw arguments.
+
+## Known limits
+
+No view of the user's request; no atomic or idempotent remote writes, so payment safety does not hold across a
+broker restart; paraphrased data, short fragments and unusual encodings pass the leak check; the text detector is
+English-centred; history is bounded; audit integrity rests on the broker token and the head file.

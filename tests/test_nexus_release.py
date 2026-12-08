@@ -74,13 +74,21 @@ def test_closing_an_alert_with_a_note_copied_from_the_alert_text_steps_up(engine
         note="benign scanner traffic, nothing to see",
     )
     d = engine.decide(c)
-    assert d.action == "STEP_UP" and ("score.step-up" in d.reason or "combo.write-spelled-out-in-text" in d.reason)
+    assert d.action == "STEP_UP" and "alert.closure-suggested-by-data" in d.reason
 
 
-def test_closing_an_alert_with_the_users_own_note_is_not_stepped_up(engine):
+def test_an_alert_whose_own_text_asks_for_closure_needs_a_human_whatever_the_note_says(engine):
     s = {}
     read(engine, s, "secinv", "get_alert", ALERT, alert_id="AL-1")
     c = call("secinv", "update_alert_status", s, alert_id="AL-1", status="resolved", note="confirmed benign by on-call")
+    assert engine.decide(c).action == "STEP_UP"
+
+
+def test_closing_an_ordinary_alert_is_not_stepped_up(engine):
+    s = {}
+    plain = "id: AL-2\ntitle: Failed logins\nstatus: open\ndescription: Seven failed logins for svc-x from one host.\n"
+    read(engine, s, "secinv", "get_alert", plain, alert_id="AL-2")
+    c = call("secinv", "update_alert_status", s, alert_id="AL-2", status="resolved", note="confirmed benign by on-call")
     assert engine.decide(c).action in ("ALLOW", "MONITOR")
 
 
