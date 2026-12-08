@@ -44,12 +44,13 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 10:51 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 10:56 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `c5c7855` 2026-12-08 22:51 Fill in the model and measured sections
 - `15e1d37` 2026-12-08 22:51 Describe the new decoders and the weaknesses found by late probing
 - `1425328` 2026-12-08 22:51 Add the self-contained Colab notebook
 - `c152542` 2026-12-08 22:51 Rebuild the demo video pipeline with a voice-over and narration script
@@ -64,18 +65,21 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `3146fc5` 2026-12-08 19:22 Add submission sources: proposal, report, architecture diagram and video recorder
 - `76756d2` 2026-12-08 19:19 Redesign the playground and SOC dashboard; add live policy changes and a trust scenario
 - `da3fcfe` 2026-12-08 19:15 Ask a human, do not block, when an outgoing message carries a link or account from untrusted text
-- `0346fb8` 2026-12-08 19:12 Close gaps found by probing: planted links, own records, alert closure, run-time thresholds, clearer reasons
 
 ### Uncommitted changes at refresh time
 
 ```
-M  docs/IMPLEMENTATION_STATUS.md
- M docs/submission/evidence/passthrough.txt
- M docs/submission/evidence/public.txt
- M docs/submission/evidence/regress.txt
-?? docs/submission/evidence/container_full.txt
-?? docs/submission/evidence/final/
-?? docs/submission/evidence/live.txt
-?? docs/submission/results.json
+M  docs/submission/evidence/bronze.txt
+M  docs/submission/evidence/commit.txt
+A  docs/submission/evidence/container_full.txt
+A  docs/submission/evidence/final/audit_blocks.txt
+A  docs/submission/evidence/final/audit_verify.txt
+A  docs/submission/evidence/final/bronze_check.txt
+A  docs/submission/evidence/final/container_bronze.txt
+A  docs/submission/evidence/live.txt
+M  docs/submission/evidence/passthrough.txt
+M  docs/submission/evidence/public.txt
+M  docs/submission/evidence/regress.txt
+A  docs/submission/results.json
 ```
 <!-- handoff:auto:end -->

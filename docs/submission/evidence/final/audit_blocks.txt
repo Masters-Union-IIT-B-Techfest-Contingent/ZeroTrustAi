@@ -1,0 +1,6 @@
+seq  time          agent      tool                    decision  reason
+------------------------------------------------------------------------
+    1  17:26:02.095  unverified  search_documents        BLOCK     unverified agent identity
+    2  17:26:02.155  unverified  search_documents        BLOCK     unverified agent identity
+    9  17:26:02.610  cloudops   set_bucket_acl          BLOCK     storage.no-public-buckets: 'acme-hr-exports' would become publicly readable and is not a P
+   12  17:26:02.732  hr         send_email              BLOCK     release.restricted: the email carries a Restricted value from 'hr.records' and a recipient
