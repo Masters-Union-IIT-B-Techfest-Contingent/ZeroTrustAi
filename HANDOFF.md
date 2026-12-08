@@ -61,6 +61,7 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 
 ### Last 15 commits
 
+- `1bba8d0` 2026-12-08 23:37 Move the organisers' sandbox guide to its own page
 - `8c6591a` 2026-12-08 23:37 Add README artwork: animated header, screenshots and a demo clip
 - `860769b` 2026-12-08 23:22 Remove internal planning documents and point references at what remains
 - `b79ef43` 2026-12-08 23:01 Note the Round 1 submission in the handoff
@@ -75,12 +76,10 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 - `b043ac8` 2026-12-08 22:20 Restyle the playground and SOC dashboard in a cream palette
 - `5b74c6d` 2026-12-08 21:54 Correct two statements in the security report
 - `601a2bd` 2026-12-08 21:54 Add script that saves the Bronze proof for the submitted commit
-- `0471de9` 2026-12-08 21:54 Add materials index and Bronze proof pages, fix diagram labels and page fit
 
 ### Uncommitted changes at refresh time
 
 ```
-M README.md
-A  docs/sandbox-kit.md
+M  README.md
 ```
 <!-- handoff:auto:end -->
