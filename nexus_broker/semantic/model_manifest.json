@@ -1,0 +1,18 @@
+{
+  "repo": "patronus-studio/wolf-defender-jev",
+  "revision": "f4134bfdcfe9b38a2f2138fc83e549c48adad7d9",
+  "license": "MIT",
+  "tokenizer_sha256": "197d4cc5406ee12cc50c8b5511f2393cc32d9db321545979ce041c1199178356",
+  "variants": {
+    "int8_int4_embeddings": {
+      "file": "onnx/int8_int4_embeddings/model.onnx",
+      "sha256": "21654554d4368c084af737d7a6fdc79519f6166895138fe4061be3a2d7b4e6d6",
+      "bytes": 118721699
+    },
+    "int8_int4_embeddings_x86": {
+      "file": "onnx/int8_int4_embeddings_x86/model.onnx",
+      "sha256": "2dbfe78a35b9383d8c8f5aefde1330748ea09a479693cb89a1ed369a89ae2067",
+      "bytes": 138846886
+    }
+  }
+}
