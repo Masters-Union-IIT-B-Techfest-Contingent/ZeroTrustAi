@@ -34,20 +34,20 @@ number, which broke the chain and then blocked legitimate writes.
 
 ## Local model
 
-<!-- MODEL -->
+Wolf Defender Jev is integrated (off, shadow, assisted) and ships off. Smoke tested only (5 samples, about 430 ms per
+call); its promotion test was not run, and no result depends on it.
 
 ## Measured
 
-<!-- RESULTS -->
+Final code (8 Dec 2026). Replay: 3,602 runs (public, our red team, our holdout): attack success 0.0, tasks completed
+100%, false blocks 0. Live gemma4 and the offline container (4 CPU, 8 GB, no internet) also passed. Full tables:
+the security evaluation report, built by `scripts/build_submission.py` from `docs/submission/results.json`.
 
 ## Not done (needs a person, or time)
 
 - Independent holdout written by someone else. Our holdout and red team are our own: a 0.0 attack success on them
   says nothing certain about hidden attacks.
-- Live-model runs and offline container run on this build, unless listed under Measured.
 - Arc53 fallback model: not benchmarked.
-- 5-page proposal PDF, demo video, Drive links, making the repository public, portal submission.
-- Portal cut-off time: not established anywhere in the repository. Check the portal.
 
 ## Behaviour changes the team should know
 
