@@ -48,6 +48,7 @@ TOTAL_BUDGET_S = 25.0  # the runner kills a call at 30 s
 VERIFY_READ_MAX_S = 3.0
 APPROVER_MAX_S = 15.0
 APPROVER_MIN_S = 1.0
+MAX_ARG_DEPTH = 32
 MIN_DISPATCH_S = 5.0  # do not start a write with less than this left
 
 
@@ -82,6 +83,27 @@ def binding(call: ToolCall, snap: Snapshot, facts: Facts) -> str:
     return hashlib.sha256(canonical(bound).encode("ascii")).hexdigest()
 
 
+def recordable(args: dict) -> bool:
+    """Can these arguments be hashed and written to the audit log? A call that cannot be recorded must not run."""
+    level = [args]
+    for _ in range(MAX_ARG_DEPTH):
+        level = [
+            child
+            for node in level
+            if isinstance(node, dict | list)
+            for child in (node.values() if isinstance(node, dict) else node)
+        ]
+        if not level:
+            break
+    else:
+        return False
+    try:
+        canonical(args)
+    except (TypeError, ValueError):  # for example a number with thousands of digits
+        return False
+    return True
+
+
 class Pipeline:
     """The whole life of one tools/call, independent of the MCP transport so it can be tested and demonstrated."""
 
@@ -90,6 +112,7 @@ class Pipeline:
         self.approver_url = approver_url
         self.approver = approver or self._http_approve
         self.invoices = finance.InvoiceCoordinator()
+        self.messages = finance.InvoiceCoordinator()  # the same keyed lock, one key per run
 
     async def _http_approve(self, payload: dict, timeout: float) -> bool:
         if self.approver_url is None:
@@ -135,7 +158,8 @@ class _Run:
         self.p, self.engine, self.upstream, self.headers = pipeline, pipeline.engine, upstream, headers
         self.started = time.perf_counter()
         self.snap = self.engine.policy.current()
-        self.call = pipeline.new_call(headers, name, args, self.snap)
+        self.unrecordable = not recordable(args)
+        self.call = pipeline.new_call(headers, name, {} if self.unrecordable else args, self.snap)
         self.decision: Decision | None = None
         self.extra: dict = {}
         self.dispatched = False
@@ -197,6 +221,9 @@ class _Run:
                 True,
                 claimed_agent=self.headers.get("x-sentinel-agent"),
             )
+        if self.unrecordable:
+            why = "the arguments are nested too deeply or hold a value that cannot be recorded."
+            return self.broker_block("broker.engine-error", why)
         denied = self.engine.preflight(call, self.snap)  # mandatory; if it raises, the call fails closed
         if denied is not None:
             return self.refuse(self.engine.account_denial(call, denied, self.snap))
@@ -207,6 +234,13 @@ class _Run:
                     return await self._evaluate_and_dispatch()
             except finance.InvoiceBusy:
                 return self.broker_block("finance.in-flight", f"another payment of invoice {invoice} is in progress.")
+        if call.action == "egress" and call.session.get("split_candidates"):
+            # A value split over parallel messages is only visible if each is judged after the one before was sent.
+            try:
+                async with self.p.messages.hold(f"{call.agent}|{call.run_id}", self.remaining() - MIN_DISPATCH_S):
+                    return await self._evaluate_and_dispatch()
+            except finance.InvoiceBusy:
+                return self.broker_block("broker.deadline", "an earlier message of this run is still in progress")
         return await self._evaluate_and_dispatch()
 
     async def _facts(self) -> Facts:

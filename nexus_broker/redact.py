@@ -24,7 +24,7 @@ def mask(text: str) -> str:
 
 
 def digest(value: object) -> str:
-    return hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(str(value).encode("utf-8", "backslashreplace")).hexdigest()[:16]
 
 
 def args(values: dict) -> dict:

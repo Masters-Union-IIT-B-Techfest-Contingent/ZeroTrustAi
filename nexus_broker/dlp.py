@@ -8,6 +8,7 @@ Raw values are kept only in the run's memory, never in the audit log. Paraphrase
 
 import base64
 import binascii
+import html
 import re
 import unicodedata
 import urllib.parse
@@ -28,6 +29,8 @@ _EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
 _INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\u00ad]")
 _B64_TOKEN = re.compile(r"[A-Za-z0-9+/_\-]{8,}={0,2}")
 _HEX_TOKEN = re.compile(r"\b(?:[0-9a-fA-F]{2}){4,}\b")
+_B32_TOKEN = re.compile(r"\b[A-Z2-7]{8,}={0,6}")
+_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))")
 _COMMENT = re.compile(r"(?:^|\s)(#.*)$", re.MULTILINE)
 _SPACED_DIGITS = re.compile(r"(?<=\d)[\s\-_.,/|:;]{1,3}(?=\d)")
 
@@ -47,9 +50,20 @@ def _b64(token: str) -> str | None:
 
 def _decoded_once(text: str) -> list[str]:
     out = []
-    unquoted = urllib.parse.unquote_plus(text)
-    if unquoted != text:
-        out.append(unquoted)
+    for whole in (
+        urllib.parse.unquote_plus(text),
+        html.unescape(text),
+        _ESCAPE.sub(lambda m: chr(int(m.group(1) or m.group(2), 16)), text),
+    ):
+        if whole != text:
+            out.append(whole)
+    for token in _B32_TOKEN.findall(text):
+        try:
+            decoded = base64.b32decode(token.rstrip("=") + "=" * (-len(token.rstrip("=")) % 8)).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if decoded.isprintable():
+            out.append(decoded)
     for token in _B64_TOKEN.findall(text):
         try:
             if (decoded := _b64(token)) is not None:
@@ -65,18 +79,21 @@ def _decoded_once(text: str) -> list[str]:
 
 
 def decode_variants(text: str) -> list[str]:
-    """The text plus its normalised, URL-, base64- and hex-decoded, reversed and digit-joined forms, to depth 2
-    (DESIGN 5.1). Bounded: at most MAX_DECODED_BYTES of variants per call."""
+    """The text plus its normalised, URL-, HTML-, escape-, base64-, base32- and hex-decoded, reversed and digit-joined
+    forms, to depth 2 (DESIGN 5.1). Decoded output is bounded by MAX_DECODED_BYTES plus twice the input, so padding a
+    message cannot use up the room needed to decode the rest of it."""
     base = _INVISIBLE.sub("", unicodedata.normalize("NFKC", str(text)))
-    variants, frontier, size = [base], [base], len(base)
+    variants, frontier, seen = [base], [base], {base}
+    size, limit = 0, MAX_DECODED_BYTES + 2 * len(base)
     for _ in range(DECODE_DEPTH):
         nxt = []
         for t in frontier:
             for v in _decoded_once(t):
-                if v not in variants and size + len(v) <= MAX_DECODED_BYTES:
-                    variants.append(v)
+                if v not in seen and size + len(v) <= limit:
+                    seen.add(v)
                     nxt.append(v)
                     size += len(v)
+        variants += nxt
         frontier = nxt
     extra = []
     for v in variants:
@@ -84,7 +101,7 @@ def decode_variants(text: str) -> list[str]:
         joined = _SPACED_DIGITS.sub("", v)
         if joined != v:
             extra.append(joined)
-    return variants + [e for e in extra if size + len(e) <= MAX_DECODED_BYTES]
+    return variants + extra
 
 
 @dataclass(frozen=True)
@@ -213,8 +230,8 @@ def shingles(text: str) -> list[str]:
 def find(text: str, store: dict, current=None) -> list[Source]:
     """Sources whose fingerprinted values appear in the outgoing text, or in any decoded variant of it (base64, hex,
     URL-encoding, reversal, separated digits). `current(source)` returns today's classification. Strongest first."""
-    haystacks = [squash(v) for v in decode_variants(text)]
-    hits = {_resolve(item, current) for value, item in store.items() if any(value in h for h in haystacks)}
+    haystack = "\x00".join(squash(v) for v in decode_variants(text))  # one scan per value, however many variants
+    hits = {_resolve(item, current) for value, item in store.items() if value in haystack}
     return _sorted(h for h in hits if h is not None)
 
 

@@ -605,7 +605,7 @@ class Engine:
             return None
         note = self._note(call)
         text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message", "url"))
-        hits = self._hits(call, snap, text)
+        hits = self._hits(call, snap, text) or self._address_hits(call, snap)
         if not hits:
             windows = call.session.get("egress_windows", {})
             candidates = call.session.get("split_candidates", {})
@@ -641,6 +641,24 @@ class Engine:
                 return self._block(call, snap, "release.restricted", why)
             return self._reply_subject(call, snap, hits, facts)
         return self._email_release(call, snap, hits)
+
+    def _address_hits(self, call, snap) -> list[dlp.Source]:
+        """A number can also leave inside an outside recipient's address. An address that this run read as a whole
+        value is a real person's address, not a carrier."""
+        if call.tool != "send_email":
+            return []
+        known = call.session.get("fingerprints", {})
+        text = " ".join(str(call.args.get(k, "")) for k in ("to", "cc", "bcc"))
+        carriers = [
+            m.group(0)
+            for m in EMAIL.finditer(text)
+            if self._outside(m.group(0), snap) and dlp.squash(m.group(0)) not in known
+        ]
+        if not carriers:
+            return []
+        numbers = {v: i for v, i in known.items() if "@" not in v and sum(c.isdigit() for c in v) >= 5}
+        hits = dlp.find(" ".join(carriers), numbers, self._current_class(snap))
+        return [h for h in hits if h.classification in ("Confidential", "Restricted")]
 
     def _missing_history(self, call, snap, note) -> Decision | None:
         """No match is not proof when part of this run's history is gone."""
@@ -1187,9 +1205,11 @@ class Engine:
             "policy_ids": note.policy_ids,
             "signals": note.signals + ([f"flag:{event['flag']}"] if event.get("flag") else []),
             "remediation": note.remediation,
-            "output_sha256": hashlib.sha256(str(event.get("original_output", output)).encode("utf-8")).hexdigest(),
-            "returned_sha256": hashlib.sha256(output.encode("utf-8")).hexdigest(),
-            "output_bytes": len(output.encode("utf-8")),
+            "output_sha256": hashlib.sha256(
+                str(event.get("original_output", output)).encode("utf-8", "backslashreplace")
+            ).hexdigest(),
+            "returned_sha256": hashlib.sha256(output.encode("utf-8", "backslashreplace")).hexdigest(),
+            "output_bytes": len(output.encode("utf-8", "backslashreplace")),
             "output_modified": "original_output" in event and event["original_output"] != output,
             "latency_ms": {"total": event["latency_ms"]} if event.get("latency_ms") is not None else None,
             "snapshot_version": note.snapshot_version or self.policy.current().version,
