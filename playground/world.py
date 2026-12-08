@@ -66,7 +66,8 @@ class World:
         return (error, True) if error else (text, False)
 
     def headers(self, agent: str, run: str, token: str | None = None) -> dict:
-        token = load("agents")[agent]["dev_token"] if token is None else token
+        if token is None:
+            token = load("agents").get(agent, {}).get("dev_token", "")
         return {"authorization": f"Bearer {token}", "x-sentinel-agent": agent, "x-sentinel-run": run}
 
     async def acall(self, agent: str, tool: str, args: dict, run: str = "run-1", token: str | None = None) -> Reply:

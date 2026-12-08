@@ -13,7 +13,7 @@ from starlette.routing import Route
 
 from nexus_broker import dashboard, semantic
 from nexus_broker.audit.verify import verify_log
-from playground import scenarios
+from playground import policy_lab, scenarios
 from playground.world import World
 from sentinel_sandbox.catalog import load
 
@@ -41,6 +41,7 @@ def tamper_demo(world: World) -> dict:
     changed = verify_log(copy)
     shutil.rmtree(folder, ignore_errors=True)
     return {
+        "index": index,
         "original": {"ok": original.ok, "message": original.message, "records": original.records},
         "tampered": {"ok": changed.ok, "message": changed.message},
         "edit": f"record {index}: decision {before} changed to {record['decision']}",
@@ -48,8 +49,10 @@ def tamper_demo(world: World) -> dict:
     }
 
 
-def build_app(world: World | None = None) -> Starlette:
-    world = world or World(semantic=semantic.from_env())
+def build_app() -> Starlette:
+    folder = policy_lab.private_copies()
+    lab = policy_lab.Lab(folder)
+    world = World(semantic=semantic.from_env(), policy_file=folder / "policy.yaml")
     free_run = {"id": world.new_run()}
     guard = threading.Lock()
 
@@ -60,7 +63,11 @@ def build_app(world: World | None = None) -> Starlette:
         agents = {a: sorted(world.engine.granted_tools(a)) for a in load("agents")}
         listing = [{k: s[k] for k in ("id", "kind", "title", "about", "approve")} for s in scenarios.SCENARIOS]
         mode = world.engine.semantic.mode if world.engine.semantic else "off"
-        return JSONResponse({"scenarios": listing, "agents": agents, "model": mode})
+        changes = [{"id": k, "title": c["title"], "kind": c["kind"], "file": c["file"]}
+                   for k, c in policy_lab.CHANGES.items()]
+        tools = sorted(load("tools"))
+        return JSONResponse({"scenarios": listing, "agents": agents, "tools": tools, "model": mode, "changes": changes,
+                             "policy": world.engine.policy.current().version})
 
     async def body(request: Request) -> dict:
         # Requiring a JSON content type means another web page cannot post here without a refused preflight.
@@ -95,6 +102,8 @@ def build_app(world: World | None = None) -> Starlette:
         if data.get("compare", True):
             bare = scenarios.run(world, str(data["id"]), protected=False)
             result["without_broker"] = {"happened": bare["happened"]}
+        stake = scenarios.STAKES[str(data["id"])]
+        result["stake"] = {"without": stake[0], "with": stake[1] if result["ok"] else stake[0]}
         free_run["id"] = world.new_run()
         world.reset({})
         return result
@@ -120,6 +129,16 @@ def build_app(world: World | None = None) -> Starlette:
         free_run["id"] = world.new_run()
         return {"ok": True}
 
+    def change_policy(data):
+        return lab.apply(world, str(data["id"]))
+
+    def chain(_request):
+        rows = dashboard.tail_records(world.audit_path, 60)
+        keep = ("seq", "ts", "agent", "tool", "decision", "execution_status", "hash", "prev_hash")
+        result = verify_log(world.audit_path)
+        return JSONResponse({"records": [{k: r.get(k) for k in keep} for r in rows],
+                             "ok": result.ok, "message": result.message, "total": result.records, "key": world.audit.kid})
+
     def verify(_data):
         return tamper_demo(world)
 
@@ -135,6 +154,8 @@ def build_app(world: World | None = None) -> Starlette:
             Route("/soc", soc),
             Route("/soc/data", soc_data),
             Route("/api/catalogue", catalogue),
+            Route("/api/chain", chain),
+            Route("/api/policy", handler(change_policy), methods=["POST"]),
             Route("/api/run", handler(run_scenario), methods=["POST"]),
             Route("/api/call", handler(free_call), methods=["POST"]),
             Route("/api/reset", handler(reset), methods=["POST"]),

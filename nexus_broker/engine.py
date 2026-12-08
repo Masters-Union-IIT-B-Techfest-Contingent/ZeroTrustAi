@@ -707,8 +707,7 @@ class Engine:
             f"the message passes on a link, address or account found only in untrusted text at {where}"
         )
         why = f"the message passes on a link, address or account that appeared only in untrusted text ({where})."
-        if match.linked_span_text:
-            return self._block(call, snap, "combo.text-pointer-with-instruction", why)
+        # Never a BLOCK: a legitimate task may forward a whole document that has such text planted inside it.
         return self._step_up(call, snap, "egress.untrusted-pointer", why)
 
     def _corporate_pointer(self, value: str, snap: Snapshot) -> bool:

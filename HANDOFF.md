@@ -161,12 +161,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 7:12 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 7:15 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `0346fb8` 2026-12-08 19:12 Close gaps found by probing: planted links, own records, alert closure, run-time thresholds, clearer reasons
 - `c0e70da` 2026-12-08 18:55 Add notebook builder and document how to run the prototype
 - `5994225` 2026-12-08 18:55 Keep the audit chain intact when the head file is locked or a write fails
 - `3459697` 2026-12-08 18:40 Add standalone playground and pinned model fetch
@@ -181,24 +182,16 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `2d113e4` 2026-12-07 06:51 Update handoff
 - `4e1e59b` 2026-12-07 06:21 Fix live full-redteam plan task selection
 - `065f6d3` 2026-12-07 05:51 Fill results table in proposal draft
-- `baea1e1` 2026-12-07 05:36 Record live red-team smoke and add full-redteam plan
 
 ### Uncommitted changes at refresh time
 
 ```
-M  Dockerfile.broker
-M  docs/DESIGN.md
-A  docs/IMPLEMENTATION_STATUS.md
-M  docs/report/ARCHITECTURE.md
-M  docs/report/PROPOSAL_DRAFT.md
-M  docs/report/SECURITY_REPORT_DRAFT.md
-M  nexus_broker/dlp.py
 M  nexus_broker/engine.py
-M  nexus_broker/policy.py
 M  nexus_broker/policy/policy.yaml
-M  nexus_broker/provenance.py
-M  tests/test_nexus_bounds.py
-A  tests/test_nexus_hardening.py
-M  tests/test_nexus_release.py
+M  playground/app.py
+M  playground/scenarios.py
+M  playground/world.py
+M  tests/test_nexus_hardening.py
+?? playground/policy_lab.py
 ```
 <!-- handoff:auto:end -->
