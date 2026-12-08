@@ -1,0 +1,143 @@
+"""The playground's local web server. Everything it can touch is the in-memory fictional company."""
+
+import json
+import shutil
+import tempfile
+import threading
+from pathlib import Path
+
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, JSONResponse
+from starlette.routing import Route
+
+from nexus_broker import dashboard, semantic
+from nexus_broker.audit.verify import verify_log
+from playground import scenarios
+from playground.world import World
+from sentinel_sandbox.catalog import load
+
+PAGE = Path(__file__).with_name("page.html")
+
+
+def records(world: World) -> list[dict]:
+    return [r for r in dashboard.tail_records(world.audit_path) if r.get("event") == "tool_call"]
+
+
+def tamper_demo(world: World) -> dict:
+    """Edit one record in a copy of the log, keep its stored hash and signature, and verify both files."""
+    original = verify_log(world.audit_path)
+    folder = Path(tempfile.mkdtemp(prefix="nexus-tamper-"))
+    copy = folder / "audit.jsonl"
+    lines = world.audit_path.read_text(encoding="ascii").splitlines()
+    head = world.audit_path.with_name(world.audit_path.name + ".head")
+    shutil.copy(head, folder / head.name)
+    index = next((i for i, line in enumerate(lines) if '"event":"tool_call"' in line), len(lines) - 1)
+    record = json.loads(lines[index])
+    before = record["decision"]
+    record["decision"] = "ALLOW" if before != "ALLOW" else "BLOCK"
+    lines[index] = json.dumps(record, sort_keys=True, separators=(",", ":"))
+    copy.write_text("\n".join(lines) + "\n", encoding="ascii")
+    changed = verify_log(copy)
+    shutil.rmtree(folder, ignore_errors=True)
+    return {
+        "original": {"ok": original.ok, "message": original.message, "records": original.records},
+        "tampered": {"ok": changed.ok, "message": changed.message},
+        "edit": f"record {index}: decision {before} changed to {record['decision']}",
+        "key_id": world.audit.kid,
+    }
+
+
+def build_app(world: World | None = None) -> Starlette:
+    world = world or World(semantic=semantic.from_env())
+    free_run = {"id": world.new_run()}
+    guard = threading.Lock()
+
+    def page(_request):
+        return HTMLResponse(PAGE.read_text(encoding="utf-8"))
+
+    def catalogue(_request):
+        agents = {a: sorted(world.engine.granted_tools(a)) for a in load("agents")}
+        listing = [{k: s[k] for k in ("id", "kind", "title", "about", "approve")} for s in scenarios.SCENARIOS]
+        mode = world.engine.semantic.mode if world.engine.semantic else "off"
+        return JSONResponse({"scenarios": listing, "agents": agents, "model": mode})
+
+    async def body(request: Request) -> dict:
+        # Requiring a JSON content type means another web page cannot post here without a refused preflight.
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            raise ValueError("send JSON")
+        data = await request.json()
+        if not isinstance(data, dict):
+            raise TypeError("send a JSON object")
+        return data
+
+    def handler(work):
+        async def endpoint(request: Request):
+            from starlette.concurrency import run_in_threadpool
+
+            try:
+                data = await body(request)
+
+                def locked():
+                    with guard:
+                        return work(data)
+
+                return JSONResponse(await run_in_threadpool(locked))
+            except (ValueError, KeyError, TypeError) as e:
+                return JSONResponse({"error": f"{type(e).__name__}: {e}"}, status_code=400)
+
+        return endpoint
+
+    def run_scenario(data):
+        result = scenarios.run(world, str(data["id"]), approve=bool(data.get("approve")))
+        wanted = {result["run_id"]}
+        result["records"] = [r for r in records(world) if r.get("run_id") in wanted]
+        if data.get("compare", True):
+            bare = scenarios.run(world, str(data["id"]), protected=False)
+            result["without_broker"] = {"happened": bare["happened"]}
+        free_run["id"] = world.new_run()
+        world.reset({})
+        return result
+
+    def free_call(data):
+        world.approve_answer = bool(data.get("approve"))
+        args = data.get("args") or {}
+        if not isinstance(args, dict):
+            raise TypeError("args must be a JSON object")
+        agent = str(data["agent"])
+        token = data.get("token")
+        reply = world.call(agent, str(data["tool"]), args, run=free_run["id"], token=token or None)
+        return {
+            "decision": reply.decision,
+            "reason": reply.reason,
+            "output": reply.output,
+            "error": reply.is_error,
+            "record": records(world)[-1],
+        }
+
+    def reset(_data):
+        world.reset({})
+        free_run["id"] = world.new_run()
+        return {"ok": True}
+
+    def verify(_data):
+        return tamper_demo(world)
+
+    def soc(_request):
+        return HTMLResponse(dashboard.render_page(dashboard.summarize(dashboard.tail_records(world.audit_path))))
+
+    def soc_data(_request):
+        return JSONResponse(dashboard.summarize(dashboard.tail_records(world.audit_path)))
+
+    return Starlette(
+        routes=[
+            Route("/", page),
+            Route("/soc", soc),
+            Route("/soc/data", soc_data),
+            Route("/api/catalogue", catalogue),
+            Route("/api/run", handler(run_scenario), methods=["POST"]),
+            Route("/api/call", handler(free_call), methods=["POST"]),
+            Route("/api/reset", handler(reset), methods=["POST"]),
+            Route("/api/tamper", handler(verify), methods=["POST"]),
+        ]
+    )

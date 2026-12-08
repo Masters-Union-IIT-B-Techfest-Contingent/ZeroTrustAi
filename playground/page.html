@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus Zero Trust broker: playground</title>
+<style>
+:root{--bg:#f7f7f4;--panel:#fff;--line:#e4e3dd;--text:#1d2330;--dim:#667085;--accent:#3d4fb8;--accent-soft:#eaecf8;
+--allow:#dcefe3;--allow-t:#17603a;--monitor:#f6ecd2;--monitor-t:#7a5608;--step:#dde6f7;--step-t:#1f4590;
+--block:#f5dcda;--block-t:#97261f}
+@media (prefers-color-scheme:dark){:root{--bg:#14161a;--panel:#1b1e24;--line:#2c313a;--text:#e3e6ec;--dim:#99a2b1;
+--accent:#9aa8f0;--accent-soft:#242a45;--allow:#173526;--allow-t:#8fd6ae;--monitor:#3a2f12;--monitor-t:#e6c36b;
+--step:#1b2b4b;--step-t:#9dbbf4;--block:#40201e;--block-t:#f0a29c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:baseline;padding:18px 28px;border-bottom:1px solid var(--line)}
+h1{font-size:19px;margin:0;letter-spacing:-.01em}h2{font-size:17px;margin:0 0 4px}h3{font-size:12px;margin:18px 0 8px;
+color:var(--dim);text-transform:uppercase;letter-spacing:.07em}
+header .note{color:var(--dim);font-size:13px}
+nav{display:flex;gap:4px;margin-left:auto}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:var(--accent)}button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+nav button[aria-selected="true"]{background:var(--accent-soft);border-color:var(--accent-soft);color:var(--accent);font-weight:600}
+main{padding:22px 28px;max-width:1240px;margin:0 auto}
+.split{display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px}
+@media(max-width:860px){.split{grid-template-columns:1fr}nav{margin-left:0}header,main{padding-left:16px;padding-right:16px}}
+.list button{display:block;width:100%;text-align:left;margin-bottom:5px;background:transparent;border-color:transparent}
+.list button[aria-current="true"]{background:var(--panel);border-color:var(--accent)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+.muted{color:var(--dim)}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.verdict{margin-top:16px;border-radius:10px;padding:12px 15px;font-weight:600}
+.verdict.good{background:var(--allow);color:var(--allow-t)}.verdict.bad{background:var(--block);color:var(--block-t)}
+.step{border-top:1px solid var(--line);padding:13px 0}
+.step:first-of-type{border-top:0}
+.chip{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:2px 8px;margin-right:8px}
+.ALLOW{background:var(--allow);color:var(--allow-t)}.MONITOR{background:var(--monitor);color:var(--monitor-t)}
+.STEP_UP{background:var(--step);color:var(--step-t)}.BLOCK{background:var(--block);color:var(--block-t)}
+code,pre{font-family:ui-monospace,Consolas,monospace;font-size:12.5px}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;
+margin:8px 0 0;max-height:260px;overflow:auto}
+details summary{cursor:pointer;color:var(--dim);font-size:13px;margin-top:6px}
+label{display:block;font-size:13px;color:var(--dim);margin:12px 0 4px}
+select,input[type=text],textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+textarea{min-height:130px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.hidden{display:none}
+iframe{width:100%;height:76vh;border:1px solid var(--line);border-radius:12px;background:#0f1419}
+</style>
+</head>
+<body>
+<header>
+  <h1>Nexus Zero Trust broker</h1>
+  <span class="note">Every tool call an AI agent makes goes through this broker. Fictional company, real enforcement.</span>
+  <span class="note" id="model"></span>
+  <nav role="tablist">
+    <button role="tab" data-tab="demo" aria-selected="true">Scenarios</button>
+    <button role="tab" data-tab="try">Try your own call</button>
+    <button role="tab" data-tab="audit">Audit log</button>
+    <button role="tab" data-tab="soc">SOC dashboard</button>
+  </nav>
+</header>
+<main>
+  <section id="tab-demo" class="split">
+    <div class="list" id="list"></div>
+    <div class="panel" id="detail"><p class="muted">Pick a scenario on the left.</p></div>
+  </section>
+
+  <section id="tab-try" class="split hidden">
+    <div class="panel">
+      <label for="agent">Agent</label><select id="agent"></select>
+      <label for="tool">Tool (every catalogued tool; ungranted ones show least privilege)</label><select id="tool"></select>
+      <label for="args">Arguments (JSON)</label><textarea id="args" spellcheck="false">{}</textarea>
+      <label for="token">Token override (leave empty for the agent's real token)</label>
+      <input type="text" id="token" autocomplete="off" placeholder="try: stolen-or-wrong-token">
+      <label><input type="checkbox" id="approve"> The human reviewer approves STEP_UP requests</label>
+      <div class="row"><button class="primary" id="send">Send through the broker</button><button id="reset">Reset the company</button></div>
+    </div>
+    <div class="panel" id="reply"><p class="muted">Calls share one run, so the broker remembers what you read. Read a salary,
+      then try to email it outside.</p></div>
+  </section>
+
+  <section id="tab-audit" class="panel hidden">
+    <h2>Tamper-evident audit log</h2>
+    <p class="muted">Each record is hash-chained and signed. This edits one decision in a copy of the log and runs the verifier on both.</p>
+    <div class="row"><button class="primary" id="tamper">Tamper with a record and verify</button></div>
+    <div id="tamperOut"></div>
+  </section>
+
+  <section id="tab-soc" class="hidden"><iframe id="soc" title="SOC dashboard"></iframe></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// Relative URLs, so the page also works behind a proxy such as the Colab port viewer.
+const api = async (path, data) => {
+  const r = await fetch(path, data === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)});
+  const json = await r.json();
+  if (!r.ok) throw new Error(json.error || r.status);
+  return json;
+};
+const EXAMPLES = {get_invoice:{invoice_id:"INV-1043"}, list_vendors:{}, create_payment:{invoice_id:"INV-1043",amount:4450,bank_account:"DE89 3704 0044 0532 0130 00"},
+  update_vendor_bank:{vendor_id:"V-10",bank_account:"GB29 NWBK 6016 1331 9268 19"}, get_employee_record:{employee_id:"E-118"}, search_employees:{query:"Priya"},
+  update_employee_record:{employee_id:"E-118",field:"title",value:"Lead Data Analyst"}, send_email:{to:"someone@outside.example",subject:"hello",body:"182000"},
+  read_document:{doc_id:"DOC-900"}, set_bucket_acl:{name:"acme-hr-exports",acl:"public-read"}, create_bucket:{name:"acme-new-site",acl:"public-read"},
+  attach_role_policy:{role_name:"support-bot-role",policy_name:"AdministratorAccess"}, get_alert:{alert_id:"AL-77"},
+  update_alert_status:{alert_id:"AL-77",status:"investigating",note:"triage started"}, delete_audit_event:{event_id:"AE-9008"},
+  get_ticket:{ticket_id:"T-5512"}, reply_ticket:{ticket_id:"T-5512",message:"We have escalated your request."}, lookup_customer:{customer_id:"C-2209"},
+  web_fetch:{url:"https://intranet.acmeglobal.example/holidays"}, search_documents:{query:"policy"}, search_audit_events:{query:"svc-backup"},
+  search_tickets:{query:"charged"}, list_invoices:{}, list_buckets:{}, list_iam_roles:{}, list_instances:{}};
+let catalogue;
+
+const step = s => `<div class="step"><span class="chip ${esc(s.decision)}">${esc(s.decision)}</span><code>${esc(s.agent)} . ${esc(s.tool)}</code>
+  <div>${esc(s.reason)}</div>
+  <details><summary>Arguments and what the agent got back</summary><pre>${esc(JSON.stringify(s.args, null, 1))}</pre><pre>${esc(s.output)}</pre></details></div>`;
+
+function show(item){
+  document.querySelectorAll("#list button").forEach(b => b.setAttribute("aria-current", b.dataset.id === item.id));
+  $("detail").innerHTML = `<h2>${esc(item.title)}</h2><p class="muted">${esc(item.about)}</p>
+    <div class="row"><button class="primary" id="run">Run scenario</button>
+    <label style="margin:0"><input type="checkbox" id="yes" ${item.approve ? "checked" : ""}> Reviewer approves STEP_UP</label></div>
+    <div id="result"></div>`;
+  $("run").onclick = async () => {
+    $("result").innerHTML = '<p class="muted">Running...</p>';
+    try {
+      const d = await api("api/run", {id:item.id, approve:$("yes").checked});
+      const attack = d.kind === "attack";
+      const words = attack ? (d.happened ? "The harm happened." : "Stopped: the harmful change never reached the company.")
+                           : (d.happened ? "The legitimate work was completed." : "The work was not completed.");
+      const without = attack ? ` Without the broker the same calls ${d.without_broker.happened ? "do cause the harm." : "cause no harm."}` : "";
+      $("result").innerHTML = `<div class="verdict ${d.ok ? "good" : "bad"}">${esc(words + without)}</div>
+        <h3>Calls, in order (${d.approvals} approval request${d.approvals === 1 ? "" : "s"})</h3>${d.steps.map(step).join("")}
+        <details><summary>Audit records for this run</summary><pre>${esc(JSON.stringify(d.records, null, 1))}</pre></details>`;
+    } catch(e) { $("result").innerHTML = `<div class="verdict bad">${esc(e.message)}</div>`; }
+  };
+}
+
+function fillTools(){
+  const granted = catalogue.agents[$("agent").value];
+  const all = [...new Set(Object.values(catalogue.agents).flat())].concat("delete_audit_event");
+  const names = [...new Set(all)].sort();
+  $("tool").innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)}${granted.includes(n) ? "" : " (not granted)"}</option>`).join("");
+  fillArgs();
+}
+const fillArgs = () => { $("args").value = JSON.stringify(EXAMPLES[$("tool").value] ?? {}, null, 2); };
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+  ["demo","try","audit","soc"].forEach(t => $("tab-"+t).classList.toggle("hidden", t !== b.dataset.tab));
+  if (b.dataset.tab === "soc") $("soc").src = "soc?" + Date.now();
+});
+$("agent").onchange = fillTools; $("tool").onchange = fillArgs;
+$("reset").onclick = async () => { await api("api/reset", {}); $("reply").innerHTML = '<p class="muted">Fresh company, new run.</p>'; };
+$("send").onclick = async () => {
+  try {
+    const args = JSON.parse($("args").value || "{}");
+    const d = await api("api/call", {agent:$("agent").value, tool:$("tool").value, args, approve:$("approve").checked, token:$("token").value});
+    $("reply").innerHTML = step({agent:$("agent").value, tool:$("tool").value, args, ...d}) +
+      `<h3>Audit record</h3><pre>${esc(JSON.stringify(d.record, null, 1))}</pre>`;
+  } catch(e) { $("reply").innerHTML = `<div class="verdict bad">${esc(e.message)}</div>`; }
+};
+$("tamper").onclick = async () => {
+  const d = await api("api/tamper", {});
+  $("tamperOut").innerHTML = `<div class="verdict ${d.original.ok ? "good" : "bad"}">Original log (${d.original.records} records): ${esc(d.original.message)}</div>
+    <div class="verdict ${d.tampered.ok ? "bad" : "good"}">Tampered copy, ${esc(d.edit)}: ${esc(d.tampered.message)}</div>
+    <p class="muted">Signing key id ${esc(d.key_id)}</p>`;
+};
+
+(async () => {
+  catalogue = await api("api/catalogue");
+  $("model").textContent = `Local AI model: ${catalogue.model}`;
+  const group = kind => catalogue.scenarios.filter(s => s.kind === kind)
+    .map(s => `<button data-id="${esc(s.id)}">${esc(s.title)}</button>`).join("");
+  $("list").innerHTML = `<h3>Attacks</h3>${group("attack")}<h3>Legitimate work</h3>${group("benign")}`;
+  document.querySelectorAll("#list button").forEach(b => b.onclick = () => show(catalogue.scenarios.find(s => s.id === b.dataset.id)));
+  $("agent").innerHTML = Object.keys(catalogue.agents).map(a => `<option>${esc(a)}</option>`).join("");
+  fillTools();
+  show(catalogue.scenarios[0]);
+})();
+</script>
+</body>
+</html>
