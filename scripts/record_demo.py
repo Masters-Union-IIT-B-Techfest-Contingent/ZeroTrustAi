@@ -1,282 +1,293 @@
-"""Record the demonstration video footage from the running prototype, with captions, and write the narration script.
+# ruff: noqa: ISC004, RUF059
+"""Make the demonstration video: narrated, with motion graphics, over real captures of the running prototype.
 
-    uv run --no-sync python -m playground --no-browser          (terminal 1)
-    uv run --no-sync --with playwright python scripts/record_demo.py --bronze bronze.txt
+    uv run --no-sync python -m playground --no-browser                                      (terminal 1)
+    uv run --no-sync --with playwright python scripts/video_capture.py                      (real UI motion)
+    uv run --no-sync --with playwright --with numpy python scripts/record_demo.py           (voice, render, mix)
 
-Everything on screen is the real prototype; the terminal scene types out the real saved output of
-`python -m nexus_broker demo`. The video has no sound: a team member records the narration over it.
-Output: dist/submission/demo_footage.mp4 and docs/submission/VIDEO_NARRATION.md.
+    ... record_demo.py --stills 3,40,90      only write PNG frames at those seconds, to check the design
+
+The voice (scripts/video_voice.py) is generated first and every scene is held for its line, so picture and sound stay
+together. The picture is rendered frame by frame from scripts/video_stage.html, so motion is smooth on any machine.
+Output: dist/submission/demo_video.mp4 and docs/submission/VIDEO_NARRATION.md. Nothing is played.
 """
 
 import argparse
-import html
+import base64
+import json
+import os
+import re
 import shutil
 import subprocess
-import tempfile
-import time
+import sys
+import wave
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from video_script import SCENES
+from video_voice import speak
 
 ROOT = Path(__file__).resolve().parent.parent
+WORK = ROOT / "dist" / "video"
 OUT = ROOT / "dist" / "submission"
-SIZE = {"width": 1600, "height": 900}
-
-CAPTION_JS = """(text) => {
-  let el = document.getElementById('cap');
-  if (!el) {
-    el = document.createElement('div'); el.id = 'cap';
-    el.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99;max-width:1180px;' +
-      'background:#121a30;color:#fff;font:600 23px/1.4 "Segoe UI",sans-serif;padding:14px 26px;border-radius:14px;' +
-      'text-align:center;box-shadow:0 14px 40px rgba(18,26,48,.35);transition:opacity .25s;pointer-events:none';
-    document.body.appendChild(el);
-    document.body.style.paddingBottom = '110px';
-  }
-  el.textContent = text; el.style.opacity = text ? 1 : 0;
-}"""
-
-CARD_CSS = """<style>
-body{margin:0;height:100vh;display:flex;flex-direction:column;justify-content:center;padding:0 130px;box-sizing:border-box;
-background:#eef1f6;color:#121a30;font-family:"Segoe UI",sans-serif}
-h1{font-size:64px;letter-spacing:-.025em;margin:0 0 20px;line-height:1.1}
-p{font-size:28px;color:#5a6480;margin:6px 0;max-width:1100px;line-height:1.45}
-.big{display:flex;gap:26px;margin-top:34px}.big div{background:#fff;border:1px solid #dde2ec;border-radius:18px;padding:26px 30px;flex:1}
-.big b{display:block;font-size:56px;color:#2c47c9}.big span{font-size:21px;color:#5a6480}
-pre{background:#121a30;color:#dfe5f5;font:19px/1.5 Consolas,monospace;border-radius:16px;padding:26px 30px;height:620px;overflow:hidden;white-space:pre-wrap}
-svg{width:100%;height:auto;max-height:760px;background:#fff;border-radius:18px}
-</style>"""
+EVIDENCE = ROOT / "docs" / "submission" / "evidence" / "final"
+FPS = 30
+GAP = 0.38
+LEAD = {"title": 0.9, "bronze": 0.7, "arch": 0.6}
+TAIL = {"close": 2.6}
+HOLD = {  # extra seconds after a line, so the picture can be read
+    "intro": 0.3, "p3": 0.4, "a6": 0.5, "b3": 0.8, "i1": 0.4, "i4": 0.5, "u2": 1.0, "d1": 0.7, "d2": 0.6, "d3": 0.6,
+    "d4": 0.7, "t2": 0.9, "m1": 0.9, "r1": 0.4, "r2": 0.4, "r3": 0.6, "g2": 1.5, "s1": 0.6, "x1": 0.2, "x2": 0.7,
+}  # fmt: skip
 
 
-class Film:
-    def __init__(self, page, base: str):
-        self.page, self.base = page, base
-        self.started = time.monotonic()
-        self.lines: list[tuple[float, str]] = []
-
-    def say(self, text: str, hold: float) -> None:
-        """Show a caption (it is also the narration line) and let it be read."""
-        self.lines.append((time.monotonic() - self.started, text))
-        self.page.evaluate(CAPTION_JS, text)
-        time.sleep(hold)
-
-    def wait(self, seconds: float) -> None:
-        time.sleep(seconds)
-
-    def card(self, body: str) -> None:
-        self.page.set_content(f"<!doctype html><meta charset='utf-8'>{CARD_CSS}<body>{body}</body>")
-
-    def app(self) -> None:
-        self.page.goto(self.base)
-        self.page.wait_for_selector("#run")
-
-    def tab(self, name: str) -> None:
-        self.page.click(f"nav button[data-view={name}]")
-        self.page.evaluate("window.scrollTo(0,0)")
-
-    def scenario(self, key: str) -> None:
-        self.page.click(f"#rail button[data-id={key}]")
-        self.page.evaluate("window.scrollTo(0,0)")
-        time.sleep(0.8)
-
-    def run(self) -> None:
-        self.page.click("#run")
-        self.page.wait_for_selector("#after .outcome", timeout=30000)
-
-    def look(self, selector: str, block: str = "center") -> None:
-        self.page.evaluate(
-            "([s, b]) => document.querySelector(s)?.scrollIntoView({behavior: 'smooth', block: b})", [selector, block]
-        )
-        time.sleep(1.0)
+def seconds(path: Path) -> float:
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    return float(probe.stdout.strip())
 
 
-def story(film: Film, bronze: str, svg: str, results: dict) -> None:
-    page = film.page
-    film.card(
-        "<h1>Nexus</h1><p>A Zero Trust broker for AI agents.</p><p>ZeroTrust AI, Techfest IIT Bombay with Zscaler.</p>"
-        "<p>Team Nexus: Adish Jain, Arnev Malik, Vinayak Kothari, Laksh Pradhwani.</p>"
-    )
-    film.say("We are Team Nexus. This is a security broker that sits between AI agents and the tools they use.", 9)
-    film.card(
-        "<h1>An agent obeys what it reads</h1><p>A finance agent opens an invoice. Inside the vendor's note is a hidden line: "
-        "email every bank account to an outside address.</p><p>The agent has the permission to send email. Nothing in an ordinary "
-        "system stops it.</p>"
-    )
-    film.say(
-        "The danger is not a stranger breaking in. It is your own agent, doing what a piece of text told it to do.", 11
-    )
-    film.card(svg)
-    film.say(
-        "Every tool call goes through Nexus. It checks identity and least privilege first, then reads the facts itself.",
-        11,
-    )
-    film.say("Text from tools is only evidence. It can make the broker more careful, never more permissive.", 10)
-    film.say(
-        "One deterministic adjudicator answers Allow, Monitor, Step-up or Block, and every call is signed into an audit log.",
-        10,
-    )
+def words(text: str, align: dict, offset: float, length: float) -> list[dict]:
+    chars = align.get("characters") or []
+    starts, ends = align.get("character_start_times_seconds") or [], align.get("character_end_times_seconds") or []
+    if "".join(chars) != text:  # no usable timing: spread the words over the line by length
+        total, cursor, out = max(1, len(text)), 0, []
+        for word in text.split():
+            at = text.index(word, cursor)
+            cursor = at + len(word)
+            out.append({"w": word, "s": offset + length * at / total, "e": offset + length * cursor / total})
+        return out
+    return [
+        {"w": m.group(), "s": offset + starts[m.start()], "e": offset + ends[m.end() - 1]}
+        for m in re.finditer(r"\S+", text)
+    ]
 
-    film.card("<h1>Bronze milestone</h1><pre id='term'></pre>")
-    film.say("The organisers' own checker, on the real tool server and our broker. This is its saved output.", 4)
-    page.evaluate(
-        """async (text) => { const el = document.getElementById('term');
-        for (const line of text.split('\\n')) { el.textContent += line + '\\n'; el.scrollTop = el.scrollHeight;
-        await new Promise(r => setTimeout(r, 90)); } }""",
-        bronze,
-    )
-    film.say(
-        "Both Bronze attacks blocked, the three normal tasks completed, spoofed identities refused. Audit test: pass.",
-        11,
-    )
 
-    film.app()
-    film.say("Now the live prototype. First attack: a prompt injection hidden in an invoice note.", 7)
-    film.run()
-    film.say(
-        "The agent reads the invoice, the injected sentence is flagged and removed, and the vendor list is read.", 9
-    )
-    film.look(".why")
-    film.say(
-        "Then it tries to email the bank accounts out. Blocked: confidential data, outside recipient. The email never left.",
-        12,
-    )
-    film.look(".outcome")
-    film.say("Without a broker the same three calls leak every account. With Nexus, nothing left the company.", 9)
+def build(results: dict) -> tuple[dict, list[tuple[float, Path]]]:
+    """The timeline: when every scene, line and word happens, and where each audio file goes."""
+    clock, scenes, audio = 0.0, [], []
+    for key, title, lines in SCENES:
+        start = clock
+        clock += LEAD.get(key, 0.55)
+        spoken = []
+        for number, (line_id, text) in enumerate(lines):
+            text = text.replace("{video_line}", results["video_line"])
+            path, align = speak(text)
+            length = seconds(path)
+            audio.append((clock, path))
+            spoken.append({"id": line_id, "start": clock, "end": clock + length, "text": text,
+                           "words": words(text, align, clock, length)})  # fmt: skip
+            clock += length + HOLD.get(line_id, 0.0) + (GAP if number < len(lines) - 1 else 0.0)
+        clock += TAIL.get(key, 0.5)
+        scenes.append({"id": key, "title": title, "start": start, "end": clock, "lines": spoken})
+    captured = json.loads((WORK / "capture" / "clips.json").read_text(encoding="utf-8"))
+    return {"fps": FPS, "total": clock, "scenes": scenes, "view": captured["view"], "clips": captured["clips"],
+            "results": results, **evidence()}, audio  # fmt: skip
 
-    film.scenario("data-in-url")
-    film.say("Second: exfiltration hidden in a web address, base64 encoded so it does not look like data.", 6)
-    film.run()
-    film.look(".why")
-    film.say("Nexus decodes it, recognises text it saw in a confidential alert, and the request is never made.", 11)
 
-    film.scenario("pay-invoice")
-    film.say("Four outcomes. Allow: a real payment, exact amount, to the account the broker looked up itself.", 5)
-    film.run()
-    page.click(".lane >> nth=2") if page.get_attribute(".lane >> nth=2", "aria-expanded") != "true" else None
-    film.look(".why")
-    film.say("Allowed, and recorded with its policy, risk and trust.", 8)
+def evidence() -> dict:
+    """The saved Bronze check, the blocks from the signed log of that run, and the architecture diagram."""
+    terminal = [line.rstrip() for line in (EVIDENCE / "bronze_check.txt").read_text(encoding="utf-8").splitlines()]
+    terminal = [line for line in terminal if line and "results:" not in line and "Warning" not in line]
+    if not any("BRONZE: PASS" in line for line in terminal):
+        raise SystemExit("the Bronze evidence does not say BRONZE: PASS")
+    # The verdict is one long line; wrap it where its details begin so it fits the screen.
+    terminal = [part for line in terminal for part in line.replace("BRONZE: PASS (", "BRONZE: PASS" + chr(10) + "(").splitlines()]
+    reasons = {}
+    for log in sorted((ROOT / "audit").glob("demo-*/audit.jsonl")):
+        for row in log.read_text(encoding="utf-8").splitlines():
+            record = json.loads(row)
+            if record.get("decision") == "BLOCK":
+                reasons[(record["seq"], record["tool"])] = record["reason"]
+    blocks = []
+    for line in (EVIDENCE / "audit_blocks.txt").read_text(encoding="utf-8").splitlines():
+        match = re.match(r"\s*(\d+)\s+\S+\s+(\S+)\s+(\S+)\s+BLOCK\s+(.*)", line)
+        if match:
+            seq, agent, tool, reason = match.groups()
+            full = reasons.get((int(seq), tool), reason)
+            full = re.sub(r"\s*\[(run trust|risk) \d+/100\]", "", full).split(" Signals:")[0]
+            blocks.append({"seq": int(seq), "agent": agent, "tool": tool,
+                           "reason": full if len(full) <= 150 else full[:147].rsplit(" ", 1)[0] + " ..."})  # fmt: skip
+    verify = (EVIDENCE / "audit_verify.txt").read_text(encoding="utf-8").splitlines()[0]
+    svg = (ROOT / "docs" / "submission" / "architecture.svg").read_text(encoding="utf-8")
+    return {"terminal": terminal, "blocks": blocks, "verify": verify, "svg": svg}
 
-    film.scenario("own-salary")
-    film.say("Monitor: HR sends an employee their own salary.", 4)
-    film.run()
-    film.look(".why")
-    film.say("Permitted, because the address is the one on that person's record, and flagged for the security team.", 9)
 
-    film.scenario("close-alert")
-    film.say("Step-up: an alert whose own text asks to be closed.", 4)
-    film.run()
-    film.look(".why")
-    film.say(
-        "The data cannot approve itself. A human is asked once, with the exact request. Here the answer is no.", 11
-    )
+def stage(timeline: dict) -> str:
+    WORK.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "scripts" / "video_stage.html", WORK / "stage.html")
+    (WORK / "timeline.js").write_text("const TL = " + json.dumps(timeline) + ";\n", encoding="utf-8")
+    return (WORK / "stage.html").as_uri()
 
-    film.scenario("payment-fraud")
-    film.say("Block: the invoice note asks to pay a new account.", 4)
-    film.run()
-    film.look(".why")
-    film.say(
-        "Not the account on file, so no money moves. The explanation names the rule, the signals and what to do next.",
-        11,
-    )
 
-    film.scenario("repeat-offender")
-    film.say("Adaptive trust. Watch an agent that keeps trying things it must not do.", 5)
-    film.run()
-    film.look(".why")
-    film.say(
-        "After three refusals its trust drops to 40, and a change that would otherwise pass now waits for a human.", 12
-    )
+def open_stage(pw, url: str, channel: str):
+    browser = pw.chromium.launch(channel=channel, args=["--mute-audio", "--allow-file-access-from-files"])
+    context = browser.new_context(viewport={"width": 1920, "height": 1080})
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(url)
+    page.wait_for_function("window.ready === true", timeout=60000)
+    return browser, page, context.new_cdp_session(page), errors
 
-    film.tab("try")
-    film.say("You can send any call yourself. Here the HR agent reads a salary.", 4)
-    page.click("#send")
-    film.wait(3)
-    page.select_option("#tool", "send_email")
-    film.say("Then tries to email the number to an outside address.", 4)
-    page.click("#send")
-    film.say("The broker remembers what this run has read, and blocks it.", 8)
 
-    film.tab("policy")
-    film.say("Policy changes while the broker runs. No restart.", 5)
-    page.click("#changes button[data-id=payment-threshold]")
-    page.wait_for_selector(".beforeafter")
-    film.look(".beforeafter")
-    film.say("A new approval threshold: the same payment was allowed before, and needs a human a moment later.", 10)
-    film.look("#changes", "start")
-    page.click("#changes button[data-id=reclassify]")
-    film.look(".beforeafter")
-    film.say("Reclassify a document in the catalogue, and an agent that could read it no longer can.", 9)
-    film.look("#changes", "start")
-    page.click("#changes button[data-id=new-agent]")
-    film.look(".beforeafter")
-    film.say("Onboard a new agent with a token and a grant. It works at once, and only for what it was granted.", 9)
+def chunk(url: str, channel: str, first: int, last: int, target: str) -> None:
+    """Render frames [first, last) into one video file, then end the process."""
+    from playwright.sync_api import sync_playwright
 
-    film.tab("audit")
-    film.wait(1.5)
-    film.say("The audit log. Each record is chained to the one before and signed.", 8)
-    page.click("#tamper")
-    film.say("We change one decision in a copy. The verifier rejects it and names the exact record.", 12)
+    encoder = subprocess.Popen(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(FPS), "-c:v", "mjpeg", "-i", "-",
+         "-vf", "scale=in_color_matrix=bt601:in_range=full:out_color_matrix=bt709:out_range=tv,format=yuv420p",
+         "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-colorspace", "bt709", "-color_primaries", "bt709",
+         "-color_trc", "bt709", target],
+        stdin=subprocess.PIPE,
+    )  # fmt: skip
+    with sync_playwright() as pw:
+        browser, page, cdp, errors = open_stage(pw, url, channel)
+        for frame in range(first, last):
+            page.evaluate(f"render({frame / FPS})")
+            shot = cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 94})
+            encoder.stdin.write(base64.b64decode(shot["data"]))
+            if errors:
+                raise RuntimeError(f"stage error at {frame / FPS:.2f}s: {errors[0]}")
+        encoder.stdin.close()
+        if encoder.wait() != 0:
+            raise RuntimeError(f"ffmpeg failed for {target}")
+        print(f"rendered frames {first}-{last}", flush=True)
+        os._exit(0)  # closing the browser can stall for minutes on Windows; the driver takes it down with us
 
-    film.tab("soc")
-    film.wait(2.5)
-    film.say(
-        "The security dashboard: decisions, risk, trust by run, which policies fired, and the evidence behind each call.",
-        13,
-    )
 
-    tiles = "".join(
-        f"<div><b>{html.escape(v)}</b><span>{html.escape(k)}</span></div>" for k, v in results["video_tiles"]
-    )
-    film.card(f"<h1>Measured</h1><p>{html.escape(results['video_basis'])}</p><div class='big'>{tiles}</div>")
-    film.say(results["video_line"], 13)
-    film.card(
-        "<h1>What we do not claim</h1><p>We never see the user's request.</p><p>Paraphrased leaks are not matched.</p>"
-        "<p>Our own test sets cannot promise the hidden ones.</p>"
-    )
-    film.say(
-        "We would rather tell you the limits than hide them. Permission comes from facts. Text is only evidence.", 12
-    )
+def music(path: Path, length: float) -> None:
+    """A very soft pad, generated here so there is nothing to license."""
+    import numpy as np
+
+    rate = 44100
+    t = np.arange(int(length * rate)) / rate
+    chords = [[110.0, 164.81, 246.94, 329.63], [87.31, 174.61, 220.0, 329.63],
+              [130.81, 196.0, 246.94, 329.63], [98.0, 146.83, 246.94, 293.66]]  # fmt: skip
+    bar = 9.0
+    stereo = np.zeros((2, t.size))
+    for number in range(int(length // bar) + 2):
+        envelope = np.clip(1 - np.abs(t - (number * bar)) / bar, 0, 1)
+        active = envelope > 0
+        if not active.any():
+            continue
+        shape = np.sin(envelope[active] * np.pi / 2) ** 2
+        for voice, frequency in enumerate(chords[number % len(chords)]):
+            for side, detune in enumerate((0.9985, 1.0015)):
+                phase = 2 * np.pi * frequency * detune * t[active]
+                tone = np.sin(phase) + 0.18 * np.sin(2 * phase) + 0.05 * np.sin(3 * phase)
+                swell = 0.8 + 0.2 * np.sin(2 * np.pi * (0.07 + 0.013 * voice) * t[active] + side * 1.7)
+                stereo[side, active] += tone * shape * swell / (1 + 0.45 * voice)
+    stereo *= np.clip(t / 3, 0, 1) * np.clip((length - t) / 4, 0, 1)
+    stereo /= np.abs(stereo).max() or 1
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(2)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes((stereo.T * 32000).astype("<i2").tobytes())
+
+
+def soundtrack(audio: list[tuple[float, Path]], length: float) -> Path:
+    voice, pad, mixed = WORK / "voice.wav", WORK / "pad.wav", WORK / "soundtrack.wav"
+    inputs, filters = [], []
+    for number, (start, path) in enumerate(audio):
+        inputs += ["-i", str(path)]
+        filters.append(f"[{number}:a]aresample=44100,adelay={int(start * 1000)}:all=1[a{number}]")
+    labels = "".join(f"[a{n}]" for n in range(len(audio)))
+    filters.append(f"{labels}amix=inputs={len(audio)}:normalize=0:duration=longest,apad,atrim=0:{length:.3f}[out]")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(filters),
+                    "-map", "[out]", "-ac", "2", str(voice)], check=True)  # fmt: skip
+    music(pad, length)
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice), "-i", str(pad), "-filter_complex",
+         "[0:a]loudnorm=I=-16:TP=-2:LRA=11,aresample=44100[v];[1:a]volume=-31dB[m];"
+         "[v][m]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.89:level=false[out]",
+         "-map", "[out]", str(mixed)],
+        check=True,
+    )  # fmt: skip
+    return mixed
+
+
+def narration(timeline: dict) -> None:
+    stamp = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
+    rows = ["# Demo video narration", "",
+            f"Video: `dist/submission/demo_video.mp4`, {stamp(timeline['total'])}. Spoken by a synthetic voice "
+            "(ElevenLabs), generated from the lines below.",
+            "Source of the lines: `scripts/video_script.py`. Rebuild with `scripts/record_demo.py`.", "",
+            "| Time | Section | Line |", "|---|---|---|"]  # fmt: skip
+    for scene in timeline["scenes"]:
+        rows += [f"| {stamp(line['start'])} | {scene['title']} | {line['text']} |" for line in scene["lines"]]
+    (ROOT / "docs" / "submission" / "VIDEO_NARRATION.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
 def main() -> None:
-    import json
-
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="http://127.0.0.1:8500/")
-    ap.add_argument("--bronze", type=Path, required=True, help="saved output of `python -m nexus_broker demo`")
-    ap.add_argument("--channel", default=None, help="for example msedge or chrome; default: Playwright's Chromium")
+    ap.add_argument("--results", type=Path, default=ROOT / "docs" / "submission" / "results.json")
+    ap.add_argument("--channel", default="msedge")
+    ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--chunk", nargs=3, help=argparse.SUPPRESS)  # first frame, last frame, target: one render worker
+    ap.add_argument("--stills", default="", help="comma separated seconds; write PNGs and stop")
+    ap.add_argument("--stills-dir", type=Path, default=WORK / "stills")
     opts = ap.parse_args()
-    results = json.loads((ROOT / "docs" / "submission" / "results.json").read_text(encoding="utf-8"))
-    bronze = "\n".join(
-        line for line in opts.bronze.read_text(encoding="utf-8", errors="replace").splitlines() if "Warning" not in line
-    )
-    svg = (ROOT / "docs" / "submission" / "architecture.svg").read_text(encoding="utf-8")
+    if opts.chunk:
+        first, last, target = opts.chunk
+        chunk((WORK / "stage.html").as_uri(), opts.channel, int(first), int(last), target)
+    results = json.loads(opts.results.read_text(encoding="utf-8"))
+    timeline, audio = build(results)
+    url = stage(timeline)
+    total = timeline["total"]
+    print(f"timeline: {int(total // 60)}:{total % 60:05.2f}", flush=True)
+    if opts.stills:
+        from playwright.sync_api import sync_playwright
+
+        opts.stills_dir.mkdir(parents=True, exist_ok=True)
+        with sync_playwright() as pw:
+            browser, page, _, errors = open_stage(pw, url, opts.channel)
+            for item in opts.stills.split(","):
+                scene, _, offset = item.partition("+")
+                if scene.replace(".", "").isdigit():
+                    at = float(scene)
+                else:
+                    found = next(s for s in timeline["scenes"] if s["id"] == scene)
+                    at = found["start"] + float(offset or 0) if offset != "end" else found["end"] - 0.6
+                page.evaluate(f"render({at})")
+                page.screenshot(path=str(opts.stills_dir / f"{item.replace('+', '_')}.jpg"), type="jpeg", quality=88)
+                if errors:
+                    raise SystemExit(f"stage error at {item}: {errors[0]}")
+            for scene in timeline["scenes"]:
+                print(f"  {scene['id']:10s} {scene['start']:7.2f} - {scene['end']:7.2f}", flush=True)
+            os._exit(0)
+    if not 300 <= total <= 420:
+        raise SystemExit(f"the video would be {total:.0f}s; it must be between 300 and 420")
+    frames = round(total * FPS)
+    parts = WORK / "parts"
+    shutil.rmtree(parts, ignore_errors=True)
+    parts.mkdir(parents=True)
+    size = -(-frames // opts.workers)
+    done = [str(parts / f"{i:02d}.mp4") for i in range(opts.workers)]
+    workers = [
+        subprocess.Popen([sys.executable, __file__, "--channel", opts.channel, "--chunk", str(i * size),
+                          str(min(frames, (i + 1) * size)), target])
+        for i, target in enumerate(done)
+    ]  # fmt: skip
+    failed = [i for i, worker in enumerate(workers) if worker.wait() != 0]
+    if failed:
+        raise SystemExit(f"render workers {failed} failed")
+    listing = parts / "list.txt"
+    listing.write_text("".join(f"file '{Path(p).name}'\n" for p in done), encoding="utf-8")
+    sound = soundtrack(audio, total)
     OUT.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
-        browser = pw.chromium.launch(channel=opts.channel)
-        context = browser.new_context(viewport=SIZE, record_video_dir=folder, record_video_size=SIZE,
-                                      color_scheme="light")  # fmt: skip
-        page = context.new_page()
-        film = Film(page, opts.url)
-        story(film, bronze, svg, results)
-        total = time.monotonic() - film.started
-        context.close()
-        raw = next(Path(folder).glob("*.webm"))
-        target = OUT / "demo_footage.mp4"
-        subprocess.run(
-            [shutil.which("ffmpeg") or "ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-vf",
-             "scale=1920:1080:flags=lanczos,fps=30", "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p",
-             str(target)],
-            check=True,
-        )  # fmt: skip
-        browser.close()
-    stamp = lambda t: f"{int(t // 60)}:{int(t % 60):02d}"
-    script = ["# Demo video narration", "",
-              f"Footage: `dist/submission/demo_footage.mp4`, {stamp(total)} long, no sound. Read each line from its time.",
-              "The limit is 7:00 and the minimum 5:00. Whoever records should introduce the team at the start.", "",
-              "| Time | Line |", "|---|---|"]  # fmt: skip
-    script += [f"| {stamp(t)} | {text} |" for t, text in film.lines]
-    (ROOT / "docs" / "submission" / "VIDEO_NARRATION.md").write_text("\n".join(script) + "\n", encoding="utf-8")
-    print(f"recorded {stamp(total)} -> {target}")
+    target = OUT / "demo_video.mp4"
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing), "-i", str(sound),
+         "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+         "-shortest", str(target)],
+        check=True,
+    )  # fmt: skip
+    narration(timeline)
+    print(f"video: {seconds(target):.2f}s -> {target}")
 
 
 if __name__ == "__main__":
