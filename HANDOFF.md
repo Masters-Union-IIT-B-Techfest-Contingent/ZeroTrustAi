@@ -115,6 +115,7 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 
 ### Last 15 commits
 
+- `0471de9` 2026-12-08 21:54 Add materials index and Bronze proof pages, fix diagram labels and page fit
 - `9a76bca` 2026-12-08 19:36 Update handoff, save final run evidence, correct model wording
 - `cebd29c` 2026-12-08 19:22 Tidy video recorder
 - `3146fc5` 2026-12-08 19:22 Add submission sources: proposal, report, architecture diagram and video recorder
@@ -129,18 +130,15 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `917b4db` 2026-12-08 18:34 Add finance, redaction and local model modules
 - `83cd06e` 2026-12-08 04:44 docs: add frozen NEXUS final implementation handoff and release gates
 - `46761bf` 2026-12-07 08:21 Add overnight final summary
-- `b0b8b88` 2026-12-07 07:29 Record final regression and holdout checkpoint 3
 
 ### Uncommitted changes at refresh time
 
 ```
-M  docs/submission/architecture.svg
- M docs/submission/report.html
-M  scripts/build_submission.py
+M docs/submission/report.html
+A  scripts/final_evidence.py
 ?? colab/
 ?? docs/submission/evidence/final/
 ?? docs/submission/results.json
-?? scripts/final_evidence.py
 ?? scripts/video_capture.py
 ?? scripts/video_script.py
 ?? scripts/video_voice.py
