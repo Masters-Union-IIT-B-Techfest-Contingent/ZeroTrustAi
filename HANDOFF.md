@@ -167,6 +167,7 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 
 ### Last 15 commits
 
+- `3146fc5` 2026-12-08 19:22 Add submission sources: proposal, report, architecture diagram and video recorder
 - `76756d2` 2026-12-08 19:19 Redesign the playground and SOC dashboard; add live policy changes and a trust scenario
 - `da3fcfe` 2026-12-08 19:15 Ask a human, do not block, when an outgoing message carries a link or account from untrusted text
 - `0346fb8` 2026-12-08 19:12 Close gaps found by probing: planted links, own records, alert closure, run-time thresholds, clearer reasons
@@ -181,16 +182,10 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `b0b8b88` 2026-12-07 07:29 Record final regression and holdout checkpoint 3
 - `2b07cc7` 2026-12-07 07:22 Record live full suite on polite template
 - `d2b9975` 2026-12-07 07:21 Record live full suite on forwarded-email template
-- `2d113e4` 2026-12-07 06:51 Update handoff
 
 ### Uncommitted changes at refresh time
 
 ```
-A  docs/submission/architecture.svg
-A  docs/submission/proposal.html
-A  docs/submission/report.html
-A  docs/submission/style.css
-A  scripts/build_submission.py
-A  scripts/record_demo.py
+M  scripts/record_demo.py
 ```
 <!-- handoff:auto:end -->

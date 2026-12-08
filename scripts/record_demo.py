@@ -115,7 +115,7 @@ def story(film: Film, bronze: str, svg: str, results: dict) -> None:
         10,
     )
 
-    film.card(f"<h1>Bronze milestone</h1><pre id='term'></pre>")
+    film.card("<h1>Bronze milestone</h1><pre id='term'></pre>")
     film.say("The organisers' own checker, on the real tool server and our broker. This is its saved output.", 4)
     page.evaluate(
         """async (text) => { const el = document.getElementById('term');
