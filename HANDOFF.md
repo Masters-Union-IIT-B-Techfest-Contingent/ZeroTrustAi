@@ -35,7 +35,8 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
   do not move it unless the Drive PDFs that name it are replaced too, and never after the deadline.
 - 8 Dec, late: removed internal planning docs and other branches; redesigned the README (artwork in docs/assets/,
   sandbox guide moved to docs/sandbox-kit.md). The tag then moved to the new-README commit and the Drive PDFs were replaced (about 23:40);
-  anything on main after the tag is a handoff note only.
+  anything on main after the tag is documentation only (handoff, and the restyled PDF and diagram sources;
+  the Drive PDFs use that style and still name the tagged commit).
 - Colab notebook: its cells passed on clean Linux with Python 3.12 (not yet run on Colab itself).
 
 ## Next steps
@@ -57,12 +58,13 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 11:40 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 11:44 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `8b6e12b` 2026-12-08 23:40 Note the final submitted commit in the handoff
 - `a624480` 2026-12-08 23:37 Update the handoff for the new README
 - `d6874f9` 2026-12-08 23:37 Redesign the README around the broker, with demo, results and quick start
 - `1bba8d0` 2026-12-08 23:37 Move the organisers' sandbox guide to its own page
@@ -77,11 +79,14 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 - `c152542` 2026-12-08 22:51 Rebuild the demo video pipeline with a voice-over and narration script
 - `5aabe35` 2026-12-08 22:30 Keep video tooling out of the prototype bundle
 - `6e25ac9` 2026-12-08 22:29 Close gaps found by late probing: padded and re-encoded data, address carriers, parallel fragments, unrecordable arguments
-- `b043ac8` 2026-12-08 22:20 Restyle the playground and SOC dashboard in a cream palette
 
 ### Uncommitted changes at refresh time
 
 ```
 M  HANDOFF.md
+M  docs/submission/architecture.svg
+M  docs/submission/report.html
+M  docs/submission/style.css
+M  scripts/build_submission.py
 ```
 <!-- handoff:auto:end -->

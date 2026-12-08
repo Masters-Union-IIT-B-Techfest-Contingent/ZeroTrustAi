@@ -138,7 +138,7 @@ def main() -> None:
         "01_Technical_Proposal": fill((SOURCE / "proposal.html").read_text(encoding="utf-8"), values),
         "02_Architecture_Diagram": (
             '<!doctype html><meta charset="utf-8"><style>@page{size:A4 landscape;margin:12mm}body{margin:0}'
-            "svg{display:block;width:100%;height:auto;max-height:170mm}h1{font:600 16pt 'Segoe UI',sans-serif;margin:0 0 4mm}</style>"
+            "svg{display:block;width:100%;height:auto;max-height:170mm}h1{font:700 18pt Georgia,serif;color:#2a251f;margin:0 0 4mm;border-left:2mm solid #b5502f;padding-left:3mm}</style>"
             f"<h1>Nexus: broker position, trust boundaries and data flows</h1>{values['architecture']}"
         ),
         "03_Security_Evaluation_Report": fill((SOURCE / "report.html").read_text(encoding="utf-8"), values),

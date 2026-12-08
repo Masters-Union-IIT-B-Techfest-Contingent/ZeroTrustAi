@@ -1,20 +1,32 @@
-@page { size: A4; margin: 15mm 16mm 16mm; }
-* { box-sizing: border-box; }
-body { margin: 0; font: 11pt/1.42 "Segoe UI", Arial, sans-serif; color: #121a30; }
-h1 { font-size: 19pt; line-height: 1.2; margin: 0 0 2mm; letter-spacing: -.01em; }
-h2 { font-size: 13pt; margin: 4.5mm 0 1.8mm; color: #2c47c9; break-after: avoid; }
-h3 { font-size: 11pt; margin: 3mm 0 1mm; break-after: avoid; }
+@page {
+  size: A4;
+  margin: 15mm 17mm 17mm;
+  @bottom-left { content: "Team Nexus  \00B7  ZeroTrust AI, Techfest IIT Bombay with Zscaler"; font: 11pt Calibri, "Segoe UI", sans-serif; color: #9a8f7e; }
+  @bottom-right { content: counter(page); font: 700 11pt Georgia, serif; color: #b5502f; }
+}
+* { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font: 11pt/1.4 Cambria, Georgia, serif; color: #2a251f; }
+h1 { font: 700 23pt/1.15 Georgia, "Times New Roman", serif; letter-spacing: -.012em; margin: 0 0 2.5mm; }
+h1::before { content: ""; display: block; width: 14mm; height: 1.6mm; background: #b5502f; margin-bottom: 4mm; }
+h2 { font: 700 13.5pt/1.25 Georgia, serif; margin: 5mm 0 2.2mm; padding-bottom: 1mm; border-bottom: .25mm solid #d9cfba; color: #2a251f; break-after: avoid; }
+h3 { font: italic 700 11.5pt Georgia, serif; margin: 3mm 0 1mm; color: #2f5d46; break-after: avoid; }
 p { margin: 0 0 2mm; }
-ul, ol { margin: 0 0 2mm; padding-left: 5mm; }
+b { color: #1d1914; }
+a { color: #2f5a78; text-decoration: none; }
+ul, ol { margin: 0 0 2mm; padding-left: 5.5mm; }
 li { margin-bottom: .8mm; }
-.meta { color: #5a6480; margin-bottom: 3mm; }
-table { width: 100%; border-collapse: collapse; margin: 1.5mm 0 3mm; font-size: 11pt; line-height: 1.3; }
-th, td { text-align: left; vertical-align: top; padding: 1.1mm 1.8mm; border-bottom: .3mm solid #dde2ec; }
-th { background: #eef1f6; font-weight: 600; }
+li::marker { color: #b5502f; }
+.meta { font: 11pt/1.45 Calibri, "Segoe UI", sans-serif; color: #6f6559; border-bottom: .6mm solid #2a251f; padding-bottom: 3mm; margin-bottom: 4mm; }
+table { width: 100%; border-collapse: collapse; margin: 1.8mm 0 3.2mm; font: 11pt/1.28 Calibri, "Segoe UI", sans-serif; }
+th, td { text-align: left; vertical-align: top; padding: 1.2mm 2mm; border-bottom: .2mm solid #e6ddca; }
+th { font-weight: 700; color: #2f5d46; border-bottom: .5mm solid #2f5d46; vertical-align: bottom; }
+tr:nth-child(odd) td { background: #fbf8f0; }
+td:first-child { color: #1d1914; font-weight: 700; }
 tr { break-inside: avoid; }
-code { font-family: Consolas, monospace; font-size: 11pt; }
-pre { font: 11pt/1.35 Consolas, monospace; background: #f6f8fb; border: .3mm solid #dde2ec; border-radius: 1.5mm; padding: 2mm 3mm; white-space: pre-wrap; break-inside: avoid; margin: 1mm 0 3mm; }
-.call { border-left: 1.2mm solid #2c47c9; background: #e8ecfc; padding: 2mm 3mm; margin: 2mm 0 3mm; break-inside: avoid; }
-figure { margin: 2mm 0 3mm; break-inside: avoid; }
+code { font-family: Consolas, monospace; font-size: 11pt; color: #7a3a22; }
+pre { font: 11pt/1.32 Consolas, monospace; background: #f6f1e4; border-left: 1mm solid #2f5d46; padding: 2.2mm 3.2mm; white-space: pre-wrap; break-inside: avoid; margin: 1mm 0 3mm; color: #2a251f; }
+pre code { color: inherit; }
+.call { background: #f8ede4; border-left: 1.4mm solid #b5502f; padding: 2.6mm 3.6mm; margin: 2.5mm 0 3.5mm; font-size: 11.5pt; break-inside: avoid; }
+figure { margin: 2mm 0 3mm; break-inside: avoid; border: .25mm solid #e3dac7; border-radius: 2mm; padding: 2mm; }
 figure svg { width: 100%; height: auto; }
-figcaption { color: #5a6480; text-align: center; }
+figcaption { font: italic 11pt Cambria, Georgia, serif; color: #6f6559; text-align: center; padding-top: 1mm; }
