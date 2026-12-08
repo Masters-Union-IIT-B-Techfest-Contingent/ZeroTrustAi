@@ -102,6 +102,10 @@ evidence). scripts/. tests/.
 - Laksh's git identity only, no Claude attribution. This session he chose: small commits and push.
 
 ## Session log
+- 2026-12-08 (21:48-23:20, video session): at Laksh's request restyled playground/page.html and the SOC dashboard
+  (cream palette, aligned layout, serif headings, motion; uncommitted at time of writing). New video pipeline:
+  scripts/video_script.py, video_voice.py (ElevenLabs, synthetic voice), video_capture.py, video_stage.html,
+  record_demo.py -> dist/submission/demo_video.mp4. Any screenshot of the old blue UI in the PDFs is now outdated.
 - 2026-12-08 (18:15-19:40): implemented the final plan, hardened, redesigned UI, wrote submission sources, ran the
   final replay evidence; handoff written for an account switch.
 - 2026-12-06/07: baseline broker, overnight runs (docs/OVERNIGHT.md).
@@ -109,12 +113,13 @@ evidence). scripts/. tests/.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 9:54 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 10:20 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `5b74c6d` 2026-12-08 21:54 Correct two statements in the security report
 - `601a2bd` 2026-12-08 21:54 Add script that saves the Bronze proof for the submitted commit
 - `0471de9` 2026-12-08 21:54 Add materials index and Bronze proof pages, fix diagram labels and page fit
 - `9a76bca` 2026-12-08 19:36 Update handoff, save final run evidence, correct model wording
@@ -129,17 +134,20 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `de281d8` 2026-12-08 18:34 Add release gate tests on an in-process world
 - `d87d502` 2026-12-08 18:34 Close audit findings in policy, DLP, engine, proxy and dashboard
 - `917b4db` 2026-12-08 18:34 Add finance, redaction and local model modules
-- `83cd06e` 2026-12-08 04:44 docs: add frozen NEXUS final implementation handoff and release gates
 
 ### Uncommitted changes at refresh time
 
 ```
-M  docs/submission/report.html
+M HANDOFF.md
+M  nexus_broker/dashboard.py
+M  playground/page.html
+ M scripts/record_demo.py
 ?? colab/
 ?? docs/submission/evidence/final/
 ?? docs/submission/results.json
 ?? scripts/video_capture.py
 ?? scripts/video_script.py
+?? scripts/video_stage.html
 ?? scripts/video_voice.py
 ```
 <!-- handoff:auto:end -->
