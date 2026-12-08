@@ -199,8 +199,7 @@ class _Run:
             )
         denied = self.engine.preflight(call, self.snap)  # mandatory; if it raises, the call fails closed
         if denied is not None:
-            self.engine._remember_attempt(call, denied)
-            return self.refuse(denied)
+            return self.refuse(self.engine.account_denial(call, denied, self.snap))
         if call.tool == "create_payment":
             invoice = str(call.args.get("invoice_id", ""))
             try:

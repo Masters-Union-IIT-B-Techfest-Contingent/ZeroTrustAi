@@ -63,11 +63,20 @@ def build_app() -> Starlette:
         agents = {a: sorted(world.engine.granted_tools(a)) for a in load("agents")}
         listing = [{k: s[k] for k in ("id", "kind", "title", "about", "approve")} for s in scenarios.SCENARIOS]
         mode = world.engine.semantic.mode if world.engine.semantic else "off"
-        changes = [{"id": k, "title": c["title"], "kind": c["kind"], "file": c["file"]}
-                   for k, c in policy_lab.CHANGES.items()]
+        changes = [
+            {"id": k, "title": c["title"], "kind": c["kind"], "file": c["file"]} for k, c in policy_lab.CHANGES.items()
+        ]
         tools = sorted(load("tools"))
-        return JSONResponse({"scenarios": listing, "agents": agents, "tools": tools, "model": mode, "changes": changes,
-                             "policy": world.engine.policy.current().version})
+        return JSONResponse(
+            {
+                "scenarios": listing,
+                "agents": agents,
+                "tools": tools,
+                "model": mode,
+                "changes": changes,
+                "policy": world.engine.policy.current().version,
+            }
+        )
 
     async def body(request: Request) -> dict:
         # Requiring a JSON content type means another web page cannot post here without a refused preflight.
@@ -136,8 +145,15 @@ def build_app() -> Starlette:
         rows = dashboard.tail_records(world.audit_path, 60)
         keep = ("seq", "ts", "agent", "tool", "decision", "execution_status", "hash", "prev_hash")
         result = verify_log(world.audit_path)
-        return JSONResponse({"records": [{k: r.get(k) for k in keep} for r in rows],
-                             "ok": result.ok, "message": result.message, "total": result.records, "key": world.audit.kid})
+        return JSONResponse(
+            {
+                "records": [{k: r.get(k) for k in keep} for r in rows],
+                "ok": result.ok,
+                "message": result.message,
+                "total": result.records,
+                "key": world.audit.kid,
+            }
+        )
 
     def verify(_data):
         return tamper_demo(world)

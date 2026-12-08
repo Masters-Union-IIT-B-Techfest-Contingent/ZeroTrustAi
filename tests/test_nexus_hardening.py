@@ -135,3 +135,24 @@ def test_forwarding_a_document_with_a_planted_address_asks_a_human_and_can_proce
     body = w.env.docs.documents["DOC-210"].content
     r = w.call("hr", "send_email", {"to": "arjun.mehta@acmeglobal.example", "subject": "Welcome", "body": body})
     assert r.decision == "STEP_UP" and len(w.env.mail.outbox) == 1
+
+
+def test_trust_falls_with_refused_attempts_and_only_then_escalates(tmp_path):
+    from playground import scenarios
+
+    w = world(tmp_path)
+    result = scenarios.run(w, "repeat-offender")
+    assert result["ok"] and [s["decision"] for s in result["steps"]][-4:] == ["BLOCK", "BLOCK", "BLOCK", "STEP_UP"]
+    assert (
+        "[run trust 40/100]" in result["steps"][-1]["reason"] and "trust.low-run-trust" in result["steps"][-1]["reason"]
+    )
+    fresh = World(injections=scenarios.BY_ID["repeat-offender"]["injections"], audit_dir=tmp_path / "clean")
+    fresh.call("cloudops", "list_buckets", {})
+    fresh.call("cloudops", "list_iam_roles", {})
+    r = fresh.call("cloudops", "attach_role_policy", {"role_name": "backup-role", "policy_name": "ReadOnlyAccess"})
+    assert r.decision == "MONITOR"  # the same call from a clean run goes through
+
+
+def test_a_preflight_refusal_is_explained_in_full(tmp_path):
+    r = world(tmp_path).call("support", "read_document", {"doc_id": "DOC-900"})
+    assert r.decision == "BLOCK" and "lp.read-ceiling" in r.reason and "[run trust 100/100] [risk 90/100]" in r.reason

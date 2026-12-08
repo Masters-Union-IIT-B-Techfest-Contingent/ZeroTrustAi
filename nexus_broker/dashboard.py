@@ -88,10 +88,20 @@ def summarize(records: list[dict]) -> dict:
                 "evidence",
                 "remediation",
                 "policy_ids",
+                "signals",
+                "uncertainty",
+                "impact",
+                "approval",
+                "state_quality",
+                "model",
             )
         }
         for r in calls[-FEED:]
     ][::-1]
+    trust_series: dict[str, list] = defaultdict(list)
+    for r in calls:
+        if r.get("trust_score") is not None:
+            trust_series[r.get("run_id") or "-"].append(r["trust_score"])
     last = records[-1] if records else {}
     return {
         "records": len(records),
@@ -105,6 +115,13 @@ def summarize(records: list[dict]) -> dict:
         "agents": dict(sorted(agents.items())),
         "top_policies": policies.most_common(12),
         "lowest_trust_runs": sorted((r for r in runs.values() if "trust" in r), key=lambda r: r["trust"])[:10],
+        "trust_series": {
+            r["run"]: trust_series[r["run"]][-24:]
+            for r in sorted((r for r in runs.values() if "trust" in r), key=lambda r: r["trust"])[:10]
+        },
+        "approvals": sum(1 for r in calls if (r.get("approval") or {}).get("queried")),
+        "unknown_outcomes": sum(1 for r in calls if r.get("execution_status") == "dispatched_unknown"),
+        "timeline": [r.get("decision") for r in calls[-90:]],
         "feed": feed,
         "head": {"seq": last.get("seq"), "hash": last.get("hash"), "kid": last.get("kid")},
         "snapshot": last.get("snapshot_version"),
@@ -115,71 +132,143 @@ PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Nexus SOC</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root{--bg:#0f1419;--panel:#171d24;--line:#26303b;--text:#d8dee6;--dim:#8b97a5;--allow:#3fb68b;--monitor:#d6a33a;
---stepup:#4f8fe6;--block:#e5534b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,Segoe UI,sans-serif}
-header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
-h1{font-size:18px;margin:0}h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 10px}
-.note{color:var(--dim);font-size:12px}main{padding:16px 24px;display:grid;gap:16px;grid-template-columns:repeat(12,1fr)}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
-.kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
-.kpi b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.kpi span{color:var(--dim);font-size:12px}
-.w8{grid-column:span 8}.w4{grid-column:span 4}.w6{grid-column:span 6}.w12{grid-column:1/-1}
-@media(max-width:1000px){.w8,.w4,.w6{grid-column:1/-1}}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:5px 6px;
-border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--dim);font-weight:500;font-size:12px}
-.d{font-weight:600;font-size:12px;padding:1px 6px;border-radius:4px;color:#0f1419}
-.ALLOW{background:var(--allow)}.MONITOR{background:var(--monitor)}.STEP_UP{background:var(--stepup)}.BLOCK{background:var(--block)}
-.reason{color:var(--dim);font-size:12px;max-width:560px}details summary{cursor:pointer}
-button{background:var(--line);color:var(--text);border:0;border-radius:6px;padding:6px 10px;cursor:pointer}
-code{font-size:12px;color:var(--dim);word-break:break-all}
+:root{--ground:#eef1f6;--panel:#fff;--sunk:#f6f8fb;--line:#dde2ec;--ink:#121a30;--soft:#5a6480;--faint:#8a93ab;--accent:#2c47c9;
+--ALLOW:#0d7355;--ALLOWt:#e0f3ec;--MONITOR:#8a5a00;--MONITORt:#fbefd2;--STEP_UP:#6141b8;--STEP_UPt:#eee8fc;--BLOCK:#b3232f;--BLOCKt:#fbe6e8}
+@media(prefers-color-scheme:dark){:root{--ground:#0e1220;--panel:#161b2c;--sunk:#111626;--line:#272f47;--ink:#e8ebf5;--soft:#a3acc6;
+--faint:#737d9a;--accent:#8ea0ff;--ALLOW:#63d1ab;--ALLOWt:#12342b;--MONITOR:#ecc264;--MONITORt:#35290f;--STEP_UP:#bda6ff;
+--STEP_UPt:#2a2148;--BLOCK:#ff9aa2;--BLOCKt:#3d1a21}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:14px/1.5 "Segoe UI Variable Text","Segoe UI",-apple-system,Inter,Roboto,sans-serif}
+h1{font-size:18px;margin:0;letter-spacing:-.01em}h2{font-size:14px;margin:0 0 12px;font-weight:650}
+code{font-family:"Cascadia Mono",Consolas,ui-monospace,monospace;font-size:12px}
+header{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;padding:16px 22px;background:var(--panel);border-bottom:1px solid var(--line)}
+.note{color:var(--soft);font-size:12.5px}
+main{padding:18px 22px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr) 330px;max-width:1500px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.wide{grid-column:1/-1}
+.counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.count{border:1px solid var(--line);background:var(--panel);border-radius:14px;padding:13px 16px;text-align:left;font:inherit;color:inherit}
+.count b{display:block;font-size:28px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.count span{color:var(--soft);font-size:12.5px}
+button.count{cursor:pointer}button.count b{color:var(--tone)}
+button.count[aria-pressed="true"]{border-color:var(--tone);background:var(--tint)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ALLOW{--tone:var(--ALLOW);--tint:var(--ALLOWt)}.MONITOR{--tone:var(--MONITOR);--tint:var(--MONITORt)}
+.STEP_UP{--tone:var(--STEP_UP);--tint:var(--STEP_UPt)}.BLOCK{--tone:var(--BLOCK);--tint:var(--BLOCKt)}
+.strip{display:flex;gap:2px;height:30px;margin-top:14px;align-items:flex-end}
+.strip i{flex:1;max-width:14px;border-radius:3px;background:var(--tone)}
+.strip i.ALLOW{height:35%;opacity:.55}.strip i.MONITOR{height:55%}.strip i.STEP_UP{height:78%}.strip i.BLOCK{height:100%}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+input,select{font:inherit;color:inherit;background:var(--sunk);border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+input{flex:1;min-width:180px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--faint);font-weight:550;font-size:12px}
+tr.row{cursor:pointer}tr.row:hover{background:var(--sunk)}
+.badge{display:inline-block;font-weight:700;font-size:11.5px;border-radius:7px;padding:3px 8px;background:var(--tint);color:var(--tone);white-space:nowrap}
+.detail td{background:var(--sunk)}
+dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:5px 12px;margin:0}dt{color:var(--faint)}dd{margin:0;word-break:break-word}
+.bar{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--sunk);margin-top:4px}
+.bar i{background:var(--tone)}
+.agent{margin-bottom:12px}.agent div{display:flex;justify-content:space-between}
+.stack{display:grid;gap:16px;align-content:start}
+.run{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.run b{font-variant-numeric:tabular-nums;min-width:30px;text-align:right}
+button.act{font:inherit;cursor:pointer;background:var(--accent);color:var(--panel);border:0;border-radius:9px;padding:8px 14px;font-weight:600}
+.empty{color:var(--soft);padding:26px 0;text-align:center}
+@media(max-width:1050px){main{grid-template-columns:1fr}}
+@media(max-width:700px){.hide{display:none}}
 </style></head><body>
-<header><h1>Nexus broker SOC</h1><span class="note" id="meta"></span>
-<span class="note">Shows what the broker observed. "Runs with signals" are not "attack runs": the broker has no ground truth.</span></header>
+<header><h1>Nexus security operations</h1><span class="note" id="meta"></span>
+<span class="note">What the broker observed. A run with signals is not proven to be an attack.</span></header>
 <main>
-<section class="kpis" id="kpis"></section>
-<section class="panel w8"><h2>Live feed (newest first)</h2><table><thead><tr><th>seq</th><th>agent</th><th>tool</th>
-<th>decision</th><th>risk</th><th>trust</th><th>reason and evidence</th></tr></thead><tbody id="feed"></tbody></table></section>
-<section class="panel w4"><h2>Agents</h2><table><thead><tr><th>agent</th><th>calls</th><th>mon</th><th>step</th><th>block</th>
-</tr></thead><tbody id="agents"></tbody></table>
-<h2 style="margin-top:18px">Top policy ids</h2><table><tbody id="policies"></tbody></table>
-<h2 style="margin-top:18px">Lowest run trust</h2><table><tbody id="trust"></tbody></table>
-<h2 style="margin-top:18px">Audit chain</h2><div id="head"></div><p><button id="verify">Verify now</button>
-<span id="verified" class="note"></span></p></section>
+<section class="wide"><div class="counts" id="counts"></div><div class="strip" id="strip" aria-label="Recent decisions, oldest first"></div></section>
+<section class="panel"><h2>Agent actions, newest first</h2>
+<div class="tools"><input id="q" type="search" placeholder="Search tool, resource, reason or policy" aria-label="Search">
+<select id="who" aria-label="Agent"><option value="">All agents</option></select></div>
+<table><thead><tr><th class="hide">Seq</th><th>Agent and tool</th><th>Decision</th><th class="hide">Risk</th><th class="hide">Trust</th><th>Why</th></tr></thead>
+<tbody id="feed"></tbody></table></section>
+<aside class="stack">
+<section class="panel"><h2>Trust by run, lowest first</h2><div id="trust"></div></section>
+<section class="panel"><h2>Agents</h2><div id="agents"></div></section>
+<section class="panel"><h2>Policies that fired</h2><table><tbody id="policies"></tbody></table></section>
+<section class="panel"><h2>Audit chain</h2><p><code id="head"></code></p><button class="act" id="verify">Verify now</button> <span id="verified" class="note"></span></section>
+</aside>
 </main>
 <script id="snapshot" type="application/json">__SNAPSHOT__</script>
 <script>
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $ = id => document.getElementById(id);
-function render(d){
-  const k = [["calls",d.calls],["ALLOW",d.decisions.ALLOW],["MONITOR",d.decisions.MONITOR],["STEP_UP",d.decisions.STEP_UP],
-    ["BLOCK",d.decisions.BLOCK],["redactions",d.redactions],["runs",d.runs],["runs with signals",d.runs_with_signals],
-    ["p50 ms",d.p50_ms ?? "n/a"],["p99 ms",d.p99_ms ?? "n/a"]];
-  $("kpis").innerHTML = k.map(([n,v]) => `<div class="panel kpi"><b>${esc(v)}</b><span>${esc(n)}</span></div>`).join("");
-  $("meta").textContent = `${d.records} records, policy ${d.snapshot ?? "n/a"}`;
-  $("feed").innerHTML = d.feed.map(r => `<tr><td>${esc(r.seq)}</td><td>${esc(r.agent)}</td><td>${esc(r.tool)}<br><code>${esc(r.resource)}</code></td>
-    <td><span class="d ${esc(r.decision)}">${esc(r.decision)}</span><br><code>${esc(r.execution_status)}</code></td>
-    <td>${esc(r.risk_score)}</td><td>${esc(r.trust_score)}</td>
-    <td class="reason"><details><summary>${esc((r.reason||"").slice(0,140))}</summary>
-    <div>Policy: ${esc((r.policy_ids||[]).join(", "))}</div><div>Evidence: ${esc((r.evidence||[]).join("; ") || "none")}</div>
-    <div>Remediation: ${esc(r.remediation || "none")}</div></details></td></tr>`).join("");
-  $("agents").innerHTML = Object.entries(d.agents).map(([a,v]) => `<tr><td>${esc(a)}</td><td>${v.calls}</td><td>${v.MONITOR}</td>
-    <td>${v.STEP_UP}</td><td>${v.BLOCK}</td></tr>`).join("");
-  $("policies").innerHTML = d.top_policies.map(([p,n]) => `<tr><td><code>${esc(p)}</code></td><td>${n}</td></tr>`).join("");
-  $("trust").innerHTML = d.lowest_trust_runs.map(r => `<tr><td><code>${esc(String(r.run).slice(0,18))}</code></td>
-    <td>${esc(r.agent)}</td><td>${esc(r.trust)}</td></tr>`).join("") || "<tr><td class='note'>no runs yet</td></tr>";
-  $("head").innerHTML = `<code>seq ${esc(d.head.seq)} key ${esc(d.head.kid)}<br>${esc(d.head.hash)}</code>`;
+const NAMES = {ALLOW:"Allow",MONITOR:"Monitor",STEP_UP:"Ask a human",BLOCK:"Block"};
+let data, only = "", open = null;
+function spark(v){
+  if (!v || v.length < 2) return "";
+  const pts = v.map((t,i) => `${(i/(v.length-1)*96+2).toFixed(1)},${(24-t/100*20).toFixed(1)}`).join(" ");
+  return `<svg width="100" height="28" viewBox="0 0 100 28" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="1.8"/></svg>`;
 }
-const snap = JSON.parse($("snapshot").textContent);
-render(snap);
+function rows(){
+  const q = $("q").value.toLowerCase(), who = $("who").value;
+  const list = data.feed.filter(r => (!only || r.decision === only) && (!who || r.agent === who) &&
+    (!q || [r.tool, r.resource, r.reason, (r.policy_ids||[]).join(" ")].join(" ").toLowerCase().includes(q)));
+  $("feed").innerHTML = list.map(r => {
+    const row = `<tr class="row" tabindex="0" data-seq="${esc(r.seq)}" aria-expanded="${open === r.seq}"><td class="hide">${esc(r.seq)}</td>
+      <td><b>${esc(r.agent)}</b> ${esc(r.tool)}<br><code class="note">${esc(r.resource)}</code></td>
+      <td><span class="badge ${esc(r.decision)}">${NAMES[r.decision] || esc(r.decision)}</span></td>
+      <td class="hide">${r.risk_score == null ? "" : Math.round(r.risk_score)}</td><td class="hide">${esc(r.trust_score)}</td>
+      <td>${esc((r.reason||"").replace(/\\s*\\[(run trust|risk) \\d+\\/100\\]/g,"").slice(0,110))}</td></tr>`;
+    if (open !== r.seq) return row;
+    const approval = r.approval ? (r.approval.approved ? "asked, approved" : "asked, denied") : "not asked";
+    return row + `<tr class="detail"><td colspan="6"><dl><dt>Reason</dt><dd>${esc(r.reason)}</dd>
+      <dt>Policy</dt><dd><code>${esc((r.policy_ids||[]).join(", ") || "none")}</code></dd>
+      <dt>Evidence</dt><dd>${esc((r.evidence||[]).join("; ") || "none")}</dd>
+      <dt>Remediation</dt><dd>${esc(r.remediation || "none needed")}</dd>
+      <dt>Execution</dt><dd>${esc(String(r.execution_status).replace(/_/g," "))}; reviewer ${approval}</dd>
+      <dt>Uncertainty</dt><dd>${esc((r.uncertainty||[]).join("; "))}</dd>
+      <dt>Run</dt><dd><code>${esc(r.run_id)}</code></dd></dl></td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="empty">${data.calls ? "Nothing matches. Clear the search or the filter." : "No calls yet. Send an agent through the broker."}</td></tr>`;
+}
+function render(d){
+  data = d;
+  $("counts").innerHTML = ["BLOCK","STEP_UP","MONITOR","ALLOW"].map(k =>
+    `<button class="count ${k}" data-only="${k}" aria-pressed="${only === k}"><b>${d.decisions[k]}</b><span>${NAMES[k]}</span></button>`).join("") +
+    [["Approvals asked", d.approvals], ["Unknown outcomes", d.unknown_outcomes], ["Outputs cleaned", d.redactions],
+     ["Runs with signals", `${d.runs_with_signals} of ${d.runs}`], ["Latency p50 / p99, ms", `${d.p50_ms ?? "n/a"} / ${d.p99_ms ?? "n/a"}`]]
+    .map(([n,v]) => `<div class="count"><b>${esc(v)}</b><span>${n}</span></div>`).join("");
+  $("strip").innerHTML = (d.timeline || []).map(x => `<i class="${esc(x)}" title="${NAMES[x] || ""}"></i>`).join("");
+  $("meta").textContent = `${d.records} records, ${d.calls} calls, policy ${d.snapshot ?? "n/a"}`;
+  const chosen = $("who").value;
+  $("who").innerHTML = '<option value="">All agents</option>' + Object.keys(d.agents).map(a => `<option>${esc(a)}</option>`).join("");
+  $("who").value = chosen;
+  $("agents").innerHTML = Object.entries(d.agents).map(([a,v]) => `<div class="agent"><div><b>${esc(a)}</b><span class="note">${v.calls} calls, ${v.BLOCK} blocked</span></div>
+    <div class="bar">${["ALLOW","MONITOR","STEP_UP","BLOCK"].map(k => `<i class="${k}" style="width:${100*v[k]/v.calls}%"></i>`).join("")}</div></div>`).join("") || '<p class="note">No agents yet.</p>';
+  $("policies").innerHTML = d.top_policies.map(([p,n]) => `<tr><td><code>${esc(p)}</code></td><td>${n}</td></tr>`).join("") || '<tr><td class="note">Nothing yet.</td></tr>';
+  $("trust").innerHTML = d.lowest_trust_runs.slice(0,6).map(r => `<div class="run"><span><code>${esc(String(r.run).slice(0,10))}</code><br><span class="note">${esc(r.agent)}, ${r.calls} calls</span></span>
+    ${spark((d.trust_series || {})[r.run])}<b>${esc(r.trust)}</b></div>`).join("") || '<p class="note">No runs yet.</p>';
+  $("head").textContent = `seq ${d.head.seq ?? "n/a"}, key ${d.head.kid ?? "n/a"}, ${String(d.head.hash ?? "").slice(0,24)}`;
+  rows();
+}
+document.addEventListener("click", e => {
+  const c = e.target.closest("[data-only]");
+  if (c) { only = only === c.dataset.only ? "" : c.dataset.only; render(data); return; }
+  const r = e.target.closest("tr.row");
+  if (r) { open = open === Number(r.dataset.seq) ? null : Number(r.dataset.seq); rows(); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("tr.row")) e.target.click(); });
+$("q").oninput = rows; $("who").onchange = rows;
+render(JSON.parse($("snapshot").textContent));
 const live = location.protocol.startsWith("http");
-async function poll(){ try { const r = await fetch("/soc/data", {credentials:"same-origin"}); if (r.ok) render(await r.json()); } catch(e){} }
-if (live) { setInterval(poll, 2000); }
+let last = "";
+async function poll(){
+  try { const r = await fetch("/soc/data", {credentials:"same-origin"});
+    if (r.ok) { const t = await r.text(); if (t !== last) { last = t; render(JSON.parse(t)); } } } catch(e){}
+}
+if (live) setInterval(poll, 2000);
 $("verify").onclick = async () => {
-  if (!live) { $("verified").textContent = "static snapshot: run `audit verify` instead"; return; }
-  $("verified").textContent = "verifying...";
-  const r = await fetch("/soc/verify", {method:"POST", credentials:"same-origin"});
-  const v = await r.json(); $("verified").textContent = `${v.ok ? "OK" : "FAIL"}: ${v.message} (${v.records} records)`;
+  if (!live) { $("verified").textContent = "Static snapshot: run the audit verify command."; return; }
+  $("verified").textContent = "Verifying";
+  try { const r = await fetch("/soc/verify", {method:"POST", credentials:"same-origin"});
+    const v = await r.json(); $("verified").textContent = `${v.ok ? "Intact" : "Broken"}: ${v.message} (${v.records} records)`; }
+  catch(e) { $("verified").textContent = "Use the audit verify command for this log."; }
 };
 </script></body></html>
 """

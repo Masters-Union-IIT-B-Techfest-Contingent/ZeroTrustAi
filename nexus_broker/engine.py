@@ -347,6 +347,17 @@ class Engine:
                 return Decision("BLOCK", f"{rule['id']}: {rule.get('reason', 'denied by an administrative rule')}")
         return None
 
+    def account_denial(self, call: ToolCall, denied: Decision, snap: Snapshot) -> Decision:
+        """A call refused at the preflight still gets scores, counts toward run trust, and is explained in full."""
+        note = self._note(call)
+        with _lock(call.session):
+            note.trust_inputs = trust_inputs(call.session)
+            note.trust_score = trust = run_trust(call.session, snap.settings.get("trust", {}))
+            note.impact = snap.data.get("tools", {}).get(call.tool, {}).get("impact", "low")
+            self._remember_attempt(call, denied)
+        note.risk_score = RISK_FLOOR[denied.action]
+        return Decision(denied.action, self._explain(call, denied, trust))
+
     # ----- decide -----
 
     def _flush_reloads(self) -> None:
@@ -611,10 +622,15 @@ class Engine:
             return self._missing_history(call, snap, note)
         top = hits[0]
         note.signals.append(f"dlp.match:{top.classification}:{top.resource}")
-        for h in hits[:3]:
-            subject = f" record {h.subject}" if h.subject else ""
+        seen: dict[tuple[str, str], list[str]] = {}
+        for h in hits:
+            records = seen.setdefault((h.classification, h.resource), [])
+            if h.subject and h.subject not in records:
+                records.append(h.subject)
+        for (classification, resource), records in list(seen.items())[:3]:
+            which = f" (record {', '.join(records[:4])})" if records else ""
             note.evidence.append(
-                f"outgoing text carries a {h.classification} value read earlier in this run from {h.resource}{subject}"
+                f"outgoing text carries {classification} data read earlier in this run from {resource}{which}"
             )
         if call.tool == "web_fetch":
             why = f"the URL carries a {top.classification} value read from '{top.resource}'."
