@@ -61,6 +61,7 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 
 ### Last 15 commits
 
+- `8c6591a` 2026-12-08 23:37 Add README artwork: animated header, screenshots and a demo clip
 - `860769b` 2026-12-08 23:22 Remove internal planning documents and point references at what remains
 - `b79ef43` 2026-12-08 23:01 Note the Round 1 submission in the handoff
 - `b9b2ce0` 2026-12-08 22:56 Lead the README with the Nexus broker
@@ -75,18 +76,11 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 - `5b74c6d` 2026-12-08 21:54 Correct two statements in the security report
 - `601a2bd` 2026-12-08 21:54 Add script that saves the Bronze proof for the submitted commit
 - `0471de9` 2026-12-08 21:54 Add materials index and Bronze proof pages, fix diagram labels and page fit
-- `9a76bca` 2026-12-08 19:36 Update handoff, save final run evidence, correct model wording
 
 ### Uncommitted changes at refresh time
 
 ```
 M README.md
-A  docs/assets/audit.png
-A  docs/assets/demo.gif
-A  docs/assets/hero.svg
-A  docs/assets/playground.png
-A  docs/assets/policy.png
-A  docs/assets/soc.png
-?? docs/sandbox-kit.md
+A  docs/sandbox-kit.md
 ```
 <!-- handoff:auto:end -->
