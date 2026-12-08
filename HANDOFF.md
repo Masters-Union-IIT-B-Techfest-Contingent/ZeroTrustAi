@@ -50,6 +50,7 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 
 ### Last 15 commits
 
+- `c152542` 2026-12-08 22:51 Rebuild the demo video pipeline with a voice-over and narration script
 - `5aabe35` 2026-12-08 22:30 Keep video tooling out of the prototype bundle
 - `6e25ac9` 2026-12-08 22:29 Close gaps found by late probing: padded and re-encoded data, address carriers, parallel fragments, unrecordable arguments
 - `b043ac8` 2026-12-08 22:20 Restyle the playground and SOC dashboard in a cream palette
@@ -64,25 +65,17 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `0346fb8` 2026-12-08 19:12 Close gaps found by probing: planted links, own records, alert closure, run-time thresholds, clearer reasons
 - `c0e70da` 2026-12-08 18:55 Add notebook builder and document how to run the prototype
 - `5994225` 2026-12-08 18:55 Keep the audit chain intact when the head file is locked or a write fails
-- `3459697` 2026-12-08 18:40 Add standalone playground and pinned model fetch
 
 ### Uncommitted changes at refresh time
 
 ```
-M HANDOFF.md
+A  colab/NEXUS_ZeroTrust.ipynb
  M docs/IMPLEMENTATION_STATUS.md
-A  docs/submission/VIDEO_NARRATION.md
  M docs/submission/evidence/passthrough.txt
  M docs/submission/evidence/public.txt
  M docs/submission/evidence/regress.txt
  M docs/submission/proposal.html
  M docs/submission/report.html
-M  scripts/record_demo.py
-A  scripts/video_capture.py
-A  scripts/video_script.py
-A  scripts/video_stage.html
-A  scripts/video_voice.py
-?? colab/
 ?? docs/submission/evidence/container_full.txt
 ?? docs/submission/evidence/final/
 ?? docs/submission/evidence/live.txt
