@@ -65,7 +65,7 @@ def sources() -> list[Path]:
         ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout.splitlines()  # fmt: skip
-    chosen = [p for p in tracked if p.startswith(INCLUDE) or p in FILES]
+    chosen = [p for p in tracked if (p.startswith(INCLUDE) or p in FILES) and not p.startswith("scripts/video_")]
     return sorted(ROOT / p for p in chosen if (ROOT / p).is_file())
 
 

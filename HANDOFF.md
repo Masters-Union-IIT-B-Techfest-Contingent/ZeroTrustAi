@@ -113,12 +113,13 @@ evidence). scripts/. tests/.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 10:29 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 10:30 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `6e25ac9` 2026-12-08 22:29 Close gaps found by late probing: padded and re-encoded data, address carriers, parallel fragments, unrecordable arguments
 - `b043ac8` 2026-12-08 22:20 Restyle the playground and SOC dashboard in a cream palette
 - `5b74c6d` 2026-12-08 21:54 Correct two statements in the security report
 - `601a2bd` 2026-12-08 21:54 Add script that saves the Bronze proof for the submitted commit
@@ -133,18 +134,14 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `5994225` 2026-12-08 18:55 Keep the audit chain intact when the head file is locked or a write fails
 - `3459697` 2026-12-08 18:40 Add standalone playground and pinned model fetch
 - `de281d8` 2026-12-08 18:34 Add release gate tests on an in-process world
-- `d87d502` 2026-12-08 18:34 Close audit findings in policy, DLP, engine, proxy and dashboard
 
 ### Uncommitted changes at refresh time
 
 ```
-M HANDOFF.md
-M  nexus_broker/dlp.py
-M  nexus_broker/engine.py
-M  nexus_broker/redact.py
-M  nexus_broker/server.py
+MM HANDOFF.md
+ M docs/submission/report.html
+M  scripts/build_notebook.py
  M scripts/record_demo.py
-A  tests/test_nexus_probes_late.py
 ?? colab/
 ?? docs/submission/VIDEO_NARRATION.md
 ?? docs/submission/evidence/final/
