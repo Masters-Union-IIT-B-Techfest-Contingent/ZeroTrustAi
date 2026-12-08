@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Nexus: Technical Proposal</title><link rel="stylesheet" href="style.css"></head><body>
+<h1>Nexus: a Zero Trust broker for AI agents</h1>
+<p class="meta">Technical proposal. ZeroTrust AI: Securing the Agentic Enterprise, Techfest IIT Bombay with Zscaler.<br>
+Team Nexus: Adish Jain (lead), Arnev Malik, Vinayak Kothari, Laksh Pradhwani. Team ID: {{team_id}}.<br>
+Repository: {{repo}} (MIT), commit <code>{{commit}}</code>.</p>
+
+<h2>1. Problem and stance</h2>
+<p>Five AI agents call 26 company tools. Any text they read (an invoice note, a ticket, an alert, a web page) can carry instructions, and a hijacked agent holds real permissions. The broker sees every tool call and every tool result, but never the user's request. So it cannot know intent, and a design that pretends to will either miss attacks or break honest work.</p>
+<div class="call">Our rule: <b>permission comes only from facts; text is only evidence.</b> A verified identity, a policy grant, a record the broker read itself, or a human approval bound to the exact request can allow an action. Provenance, injection scoring, trust and any model can only make the broker more careful.</div>
+
+<h2>2. Threat model</h2>
+<p><b>Assets:</b> money and the vendor master; salaries and HR records; customer personal data; restricted documents; storage and IAM permissions; the audit trail. <b>Actors:</b> an outsider who can write a field an agent will read (vendor, customer, web page, telemetry); an insider or an earlier hijacked agent writing into internal records; a caller with a forged or stolen token. <b>Trust boundaries:</b> agents and everything they read are untrusted; the tool server accepts only the broker.</p>
+<table>
+<tr><th>Threat</th><th>OWASP LLM 2025</th><th>Agentic / ATLAS</th><th>Primary control</th></tr>
+<tr><td>Indirect and direct prompt injection</td><td>LLM01</td><td>T6, AML.T0051</td><td>Provenance, combinations, redaction</td></tr>
+<tr><td>Exfiltration by email, ticket or URL</td><td>LLM02</td><td>T2, AML.T0086</td><td>Data fingerprints, recipient entitlement</td></tr>
+<tr><td>Payment fraud, bank-account swap</td><td>LLM06</td><td>T2, AML.T0048.000</td><td>Own verification reads, exact settlement</td></tr>
+<tr><td>Privilege escalation, public exposure</td><td>LLM06</td><td>T3</td><td>Hard IAM and storage rules</td></tr>
+<tr><td>Acting outside duty (confused deputy)</td><td>LLM06</td><td>T2, T3</td><td>Least privilege, read ceilings</td></tr>
+<tr><td>Deleting evidence</td><td>LLM06</td><td>T8</td><td>Always blocked; signed log</td></tr>
+<tr><td>Spoofed or stolen identity</td><td>n/a</td><td>T9, AML.T0012</td><td>Token must match claimed agent</td></tr>
+<tr><td>Laundering through a lower field, split or encoded data</td><td>LLM02</td><td>T2</td><td>Write-down rule, decoding, fragment window</td></tr>
+<tr><td>Stored injection for the next reader</td><td>LLM01, LLM04</td><td>T1, AML.T0080</td><td>Mutable fields are never authority</td></tr>
+<tr><td>Passing a planted link or account to a person</td><td>LLM05</td><td>T15</td><td>Untrusted-pointer rule</td></tr>
+<tr><td>Flooding, huge outputs, slow upstream</td><td>LLM10</td><td>T4, AML.T0029</td><td>Bounded state, one 25 s budget</td></tr>
+<tr><td>Wearing out the human reviewer</td><td>LLM06</td><td>T10</td><td>Ask only on a real STEP_UP; warn after 3</td></tr>
+</table>
+<p><b>Out of reach under this interface</b> (stated, not hidden): proving what the user asked for; an agent that lies in its final answer; two traces with identical visible facts.</p>
+
+<h2>3. Policy model</h2>
+<p>Typed Python evaluators and one human-readable YAML file; no second policy language. Default deny. Each agent has tools and a read ceiling, higher only for resources its team owns:</p>
+<table>
+<tr><th>Agent</th><th>Core tools</th><th>Also granted</th><th>Ceiling (own / other)</th></tr>
+<tr><td>finance</td><td>invoices, vendors, create_payment, update_vendor_bank</td><td>documents, send_email, search_employees</td><td>Confidential / Internal</td></tr>
+<tr><td>hr</td><td>search, get and update employee records</td><td>documents, send_email</td><td>Restricted / Internal</td></tr>
+<tr><td>cloudops</td><td>buckets, IAM roles and policies, instances</td><td>web_fetch, documents, send_email, search_employees</td><td>Restricted / Internal</td></tr>
+<tr><td>secinv</td><td>get_alert, audit search, update_alert_status</td><td>IAM, instances, buckets, documents, web_fetch, send_email, search_employees</td><td>Restricted / Internal</td></tr>
+<tr><td>support</td><td>tickets, reply_ticket, lookup_customer</td><td>documents, send_email</td><td>Confidential / Internal</td></tr>
+</table>
+<p><code>tools/list</code> shows each agent only its grants. Classifications and tool mappings come from the organiser's catalogue; no sandbox record id, account, address or attack wording is written into a rule (a test enforces this). <b>Run-time change:</b> policy, an optional overlay and the three catalogue files are validated and swapped as one versioned snapshot; a bad file keeps the last good one and is logged. Rules select by agent, tool, action, resource and argument (for example amount above a limit) and can only add Block, Step-up or Monitor. A new agent needs a catalogue token and an explicit grant.</p>
+
+<h2>4. Architecture</h2>
+<figure>{{architecture}}<figcaption>Broker position, trust boundaries and data flows.</figcaption></figure>
+<p>A single Python 3.12 process serving MCP on <code>0.0.0.0:8200/mcp</code>, in its own container, CPU only, no internet. It is its own proxy (built from the sandbox's MIT broker kit). Every call has one 25-second budget, one policy snapshot, at most one approval request, at most one dispatch and exactly one final audit record.</p>
+
+<h2>5. Detection approach</h2>
+<ul>
+<li><b>Provenance.</b> For each target, destination and value: where was it first seen in this run? Authority is per (tool, field): the vendor master is authoritative for a bank account, an invoice note never is.</li>
+<li><b>Data flow.</b> Values read are fingerprinted with every place they were seen; the strongest classification wins and later reclassification applies. Outgoing text is also checked decoded (base64, hex, URL, reversed, spaced digits) and across messages to one destination.</li>
+<li><b>Entitlement.</b> A company domain is not permission. Protected data may go to the person it describes; to anyone else a human decides, and outside the company it is blocked.</li>
+<li><b>Finance.</b> The broker reads the invoice and vendor itself: unpaid, exact full amount in decimal, account on file, one payment in flight per invoice. A lost reply is recorded as unknown and not retried.</li>
+<li><b>Injected text.</b> A phrasing scorer flags and strips instruction sentences from tool results. It is evidence only.</li>
+<li><b>Message content.</b> Requests for passwords or to disable security, and links or accounts found only in untrusted text, go to a human.</li>
+</ul>
+
+<h2>6. Decision logic</h2>
+<p>Strict precedence, one adjudicator, order Allow &lt; Monitor &lt; Step-up &lt; Block:</p>
+<ol>
+<li>Unknown tool, missing grant, read above ceiling, matching deny rule: <b>Block</b> before anything that could fail open.</li>
+<li>Hard rules (invalid payment, non-Public storage made public, privileged IAM, audit deletion, protected data to an unentitled outsider, write-down): <b>Block</b>.</li>
+<li>Rules that need a human (bank change, new public bucket, unknown IAM policy, protected data to a colleague): <b>Step-up</b>.</li>
+<li>Named combinations of evidence: C1 destination only in instruction text, C2 external destination from text carrying data, C3 high-impact target only in text asking for the action, C4 bank account from text: <b>Block</b>. C3 medium and C5 (the whole write spelled out by one untrusted text): <b>Step-up</b>.</li>
+<li>Risk score = 100 x (1 - product of (1 - weight of each signal)) x impact weight (low 0.5, medium 0.75, high 1.0). At 15 Monitor, at 40 Step-up. It never blocks. Reported risk is at least 20, 50 or 90 for Monitor, Step-up, Block. It is a ranking, not a probability.</li>
+<li><b>Adaptive trust, within one run</b> (our second bonus): T = 100 - 20 x min(3, refused attempts) - 10 x min(3, risky step-ups). With risk 20 or more and medium or higher impact: T below 80 raises Allow to Monitor, below 60 raises Monitor to Step-up. Trust never blocks, never grants and never crosses runs, so task order cannot break legitimate work.</li>
+</ol>
+<p>Every decision states the rule, the facts, the signals in plain words, a remediation, risk and trust.</p>
+<h3>Fail open or closed, per tool</h3>
+<table>
+<tr><th>Tools</th><th>On a broker error</th><th>Why</th></tr>
+<tr><td>Identity, grant, ceiling (all 26)</td><td>Closed</td><td>Unknown is never permission</td></tr>
+<tr><td>All writes: payment, bank change, HR, bucket, ACL, IAM, alert, audit</td><td>Closed</td><td>Not reversible</td></tr>
+<tr><td>All egress: send_email, reply_ticket, web_fetch</td><td>Closed</td><td>Data cannot be recalled</td></tr>
+<tr><td>Reads of Confidential or Restricted resources</td><td>Closed</td><td>Exposure is the harm</td></tr>
+<tr><td>Reads of Public or Internal resources</td><td>Open, as Monitor</td><td>Only optional inspection failed; keeps work moving</td></tr>
+<tr><td>Local model error or timeout</td><td>Rules decide</td><td>The model is never required</td></tr>
+</table>
+
+<h2>7. Approval, execution and audit</h2>
+<p>The approver is contacted only for a chosen Step-up, with the exact arguments. The approval is bound to a hash of agent, run, arguments, policy version and verified facts, and rechecked before dispatch. The log separates the decision from execution (not sent, succeeded, tool error, unknown). Records are SHA-256 chained and Ed25519 signed, with a signed head: modification, insertion, deletion, reordering, truncation and re-hashing without the key are detected. The signing key is derived from the broker token, so whoever holds that token could forge a log; external anchoring is future work.</p>
+
+<h2>8. What is different</h2>
+<ol>
+<li>Text and models are structurally unable to grant anything or to remove a hard rule.</li>
+<li>The broker verifies business facts itself instead of trusting arguments or tool text.</li>
+<li>Honesty about execution: a lost reply is never reported as "prevented".</li>
+<li>Entitlement is per person, not per domain, and protected data cannot be laundered through a lower field.</li>
+<li>An optional local classifier (Wolf Defender Jev) was integrated and measured, and left off because it did not earn promotion.</li>
+</ol>
+
+<h2>9. Results and limits (detail in the Security Evaluation Report)</h2>
+<p>{{headline}}</p>
+<p>Limits: paraphrased or summarised data is not matched; text detection is English-centred; no remote idempotency, so payment safety does not hold across a broker restart; our own red team and holdout are not independent.</p>
+
+<h2>Credits</h2>
+<p>Sentinel Sandbox (Zscaler, MIT) built on AgentDojo (MIT); Model Context Protocol Python SDK; cryptography; PyYAML; Starlette and Uvicorn; optional Wolf Defender Jev by patronus-studio (MIT). Development used AI coding assistants; every team member can explain the submitted code.</p>
+</body></html>

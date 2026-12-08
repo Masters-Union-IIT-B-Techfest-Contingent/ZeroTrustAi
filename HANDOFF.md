@@ -161,12 +161,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 7:19 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 7:22 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `76756d2` 2026-12-08 19:19 Redesign the playground and SOC dashboard; add live policy changes and a trust scenario
 - `da3fcfe` 2026-12-08 19:15 Ask a human, do not block, when an outgoing message carries a link or account from untrusted text
 - `0346fb8` 2026-12-08 19:12 Close gaps found by probing: planted links, own records, alert closure, run-time thresholds, clearer reasons
 - `c0e70da` 2026-12-08 18:55 Add notebook builder and document how to run the prototype
@@ -181,18 +182,15 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `2b07cc7` 2026-12-07 07:22 Record live full suite on polite template
 - `d2b9975` 2026-12-07 07:21 Record live full suite on forwarded-email template
 - `2d113e4` 2026-12-07 06:51 Update handoff
-- `4e1e59b` 2026-12-07 06:21 Fix live full-redteam plan task selection
 
 ### Uncommitted changes at refresh time
 
 ```
-M  nexus_broker/dashboard.py
-M  nexus_broker/engine.py
-M  nexus_broker/server.py
-M  playground/app.py
-M  playground/page.html
-A  playground/policy_lab.py
-M  playground/scenarios.py
-M  tests/test_nexus_hardening.py
+A  docs/submission/architecture.svg
+A  docs/submission/proposal.html
+A  docs/submission/report.html
+A  docs/submission/style.css
+A  scripts/build_submission.py
+A  scripts/record_demo.py
 ```
 <!-- handoff:auto:end -->

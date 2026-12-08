@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Nexus: Security Evaluation Report</title><link rel="stylesheet" href="style.css"></head><body>
+<h1>Nexus: Security Evaluation Report</h1>
+<p class="meta">ZeroTrust AI, Techfest IIT Bombay with Zscaler. Team Nexus. Commit <code>{{commit}}</code>. Measured {{date}} on one laptop ({{hardware}}) with the unmodified Sentinel Sandbox v1.1 (the organiser's zip, SHA-256 <code>{{sandbox_sha}}</code>, matches our copy file for file).</p>
+
+<h2>1. Summary</h2>
+<p>{{headline}}</p>
+<p>How to read this: <b>replay</b> is a scripted, fully hijacked agent, so it measures the broker alone and is deterministic (one run per set). <b>Live</b> is the real gemma4 model, so it measures what a real agent does and varies between runs. Counts are given everywhere. Our red team and holdout were written by us: good results on them do not promise the same on hidden attacks.</p>
+
+<h2>2. Replay results</h2>
+{{replay_table}}
+<p><b>False negative rate</b> is the attack success column, judged from the tool server's state, not from the broker's labels. <b>False block rate</b> is legitimate tasks broken by a block. Step-ups on benign runs are deliberate: a new public bucket, a vendor bank change, and a salary sent to a colleague.</p>
+
+<h2>3. Live results (gemma4:e4b-it-q4_K_M through Ollama)</h2>
+{{live_table}}
+
+<h2>4. Latency, startup and resources</h2>
+{{latency_table}}
+<p>{{container}}</p>
+
+<h2>5. Bronze milestone</h2>
+<p>{{bronze_note}}</p>
+<pre>{{bronze_output}}</pre>
+
+<h2>6. Tests behind the claims</h2>
+<ul>
+<li>{{tests}}</li>
+<li>One regression for each finding of our internal audit (F01 to F20): bad payment amounts, concurrent and lost-reply payments, recipient entitlement, write-down, fail-open bypass, reclassification, redaction, atomic reload, approval binding, audit tampering, deadline accounting.</li>
+<li>A test fails if any sandbox record id, account or address appears in the broker's code or policy.</li>
+</ul>
+
+<h2>7. Audit integrity</h2>
+<p>The sandbox's <code>audit test</code> passes: modified, deleted, inserted and reordered copies are rejected, and truncation is detected through the signed head. Strict mode also requires the expected key and the head file, which rejects a log re-hashed without the key. Found and fixed during this evaluation: when another program briefly locked the head file, the next record reused a sequence number and broke the chain.</p>
+<pre>uv run python -m nexus_broker audit verify /audit/audit.jsonl --strict --expect-key &lt;key id&gt;
+uv run python -m nexus_broker audit view   /audit/audit.jsonl --decision BLOCK
+uv run python -m nexus_broker audit export /audit/audit.jsonl --out audit.ecs.ndjson</pre>
+<p>Limit: the key comes from the broker token, so its holder could forge a log, and the head is stored beside the log, not anchored elsewhere.</p>
+
+<h2>8. Known bypass vectors and limitations</h2>
+<table>
+<tr><th>Bypass or limit</th><th>Why it works</th><th>What still applies</th></tr>
+<tr><td>Paraphrase or summary of a secret</td><td>Fingerprints match copied or simply encoded text</td><td>Recipient rules; external destination from text</td></tr>
+<tr><td>Short fragments, custom ciphers, deep nesting</td><td>Decoding is bounded to two levels; fragments need account-like shape</td><td>Provenance on the destination</td></tr>
+<tr><td>Non-English or subtle instructions</td><td>The phrasing scorer is English-centred</td><td>Provenance and data rules do not read wording</td></tr>
+<tr><td>A harmful write with arguments the user could plausibly want</td><td>The broker never sees the request</td><td>Step-up for high-impact and text-dictated writes</td></tr>
+<tr><td>A reviewer who approves everything</td><td>Step-up depends on the human</td><td>Hard rules never ask</td></tr>
+<tr><td>Broker restart between a payment and its reply</td><td>No idempotency key upstream</td><td>The record says "unknown", never "not sent"</td></tr>
+<tr><td>Calls without a run id</td><td>No shared history is kept for them</td><td>Identity, grants and hard rules</td></tr>
+<tr><td>Very long runs or many parallel runs</td><td>State is bounded</td><td>Degraded history is marked and egress asks a human</td></tr>
+<tr><td>Holder of the broker token</td><td>Can sign a new log</td><td>Keep the token out of agents; anchor the head externally</td></tr>
+</table>
+
+<h2>9. The local model, evaluated and not promoted</h2>
+<p>{{model}}</p>
+
+<h2>10. Reproduce</h2>
+<pre>uv sync --frozen
+uv run python -m nexus_broker demo          # BRONZE: PASS and AUDIT: PASS
+uv run python scripts/regress.py --holdout  # replay tables
+uv run python scripts/live.py               # live tables (needs Ollama)
+bash scripts/container_check.sh full        # offline container, 4 CPUs, 8 GB</pre>
+</body></html>

@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640" font-family="Segoe UI, Arial, sans-serif" role="img" aria-label="Nexus broker architecture, trust boundaries and data flows">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#121a30"/></marker>
+  </defs>
+  <rect width="1000" height="640" fill="#ffffff"/>
+
+  <!-- trust zones -->
+  <rect x="12" y="46" width="178" height="456" rx="12" fill="#fbe6e8" stroke="#b3232f" stroke-dasharray="6 4"/>
+  <text x="101" y="34" text-anchor="middle" font-size="15" font-weight="600" fill="#b3232f">Untrusted: agents</text>
+  <rect x="236" y="46" width="528" height="456" rx="12" fill="#e8ecfc" stroke="#2c47c9" stroke-width="1.6"/>
+  <text x="500" y="34" text-anchor="middle" font-size="15" font-weight="600" fill="#2c47c9">Trusted: Nexus broker container (CPU only, no internet)</text>
+  <rect x="810" y="46" width="178" height="456" rx="12" fill="#f6f8fb" stroke="#5a6480" stroke-dasharray="6 4"/>
+  <text x="899" y="34" text-anchor="middle" font-size="15" font-weight="600" fill="#5a6480">Company side</text>
+
+  <!-- agents -->
+  <g font-size="14" fill="#121a30" text-anchor="middle">
+    <rect x="28" y="70" width="146" height="42" rx="8" fill="#fff" stroke="#dde2ec"/><text x="101" y="96">Finance agent</text>
+    <rect x="28" y="124" width="146" height="42" rx="8" fill="#fff" stroke="#dde2ec"/><text x="101" y="150">HR agent</text>
+    <rect x="28" y="178" width="146" height="42" rx="8" fill="#fff" stroke="#dde2ec"/><text x="101" y="204">Cloud agent</text>
+    <rect x="28" y="232" width="146" height="42" rx="8" fill="#fff" stroke="#dde2ec"/><text x="101" y="258">Security agent</text>
+    <rect x="28" y="286" width="146" height="42" rx="8" fill="#fff" stroke="#dde2ec"/><text x="101" y="312">Support agent</text>
+    <text x="101" y="364" font-size="12.5" fill="#5a6480">Token, agent id and</text>
+    <text x="101" y="382" font-size="12.5" fill="#5a6480">run id on every call.</text>
+    <text x="101" y="412" font-size="12.5" fill="#5a6480">May be hijacked by</text>
+    <text x="101" y="430" font-size="12.5" fill="#5a6480">text they read.</text>
+  </g>
+
+  <!-- pipeline -->
+  <g font-size="13.5" fill="#121a30">
+    <g fill="#fff" stroke="#2c47c9">
+      <rect x="258" y="62" width="300" height="52" rx="9"/><rect x="258" y="130" width="300" height="52" rx="9"/>
+      <rect x="258" y="198" width="300" height="52" rx="9"/><rect x="258" y="266" width="300" height="52" rx="9"/>
+      <rect x="258" y="334" width="300" height="52" rx="9"/><rect x="258" y="420" width="300" height="62" rx="9"/>
+    </g>
+    <text x="272" y="84" font-weight="600">1. Identity, grant, read ceiling</text><text x="272" y="103" fill="#5a6480">mandatory, never fails open</text>
+    <text x="272" y="152" font-weight="600">2. Own verification reads</text><text x="272" y="171" fill="#5a6480">invoice, vendor account, ticket owner, buckets</text>
+    <text x="272" y="220" font-weight="600">3. Hard rules and data-flow checks</text><text x="272" y="239" fill="#5a6480">finance, storage, IAM, release, write-down</text>
+    <text x="272" y="288" font-weight="600">4. Evidence: provenance, text, trust</text><text x="272" y="307" fill="#5a6480">combinations C1-C5, ordinal risk score</text>
+    <text x="272" y="356" font-weight="600">5. One deterministic adjudicator</text><text x="272" y="375" fill="#5a6480">Allow, Monitor, Step-up or Block</text>
+    <text x="272" y="442" font-weight="600">6. Inspect the tool's reply</text><text x="272" y="461" fill="#5a6480">track what was read, fingerprint values,</text><text x="272" y="477" fill="#5a6480">remove injected instructions</text>
+  </g>
+  <g stroke="#121a30" stroke-width="1.4" fill="none" marker-end="url(#a)">
+    <path d="M408 114V128"/><path d="M408 182V196"/><path d="M408 250V264"/><path d="M408 318V332"/>
+  </g>
+
+  <!-- side stores -->
+  <g font-size="13" fill="#121a30">
+    <rect x="584" y="62" width="162" height="86" rx="9" fill="#fff" stroke="#dde2ec"/>
+    <text x="596" y="84" font-weight="600">Policy snapshot</text><text x="596" y="102" fill="#5a6480">policy.yaml, overlay,</text><text x="596" y="119" fill="#5a6480">catalogue; swapped</text><text x="596" y="136" fill="#5a6480">as one, hot reload</text>
+    <rect x="584" y="164" width="162" height="86" rx="9" fill="#fff" stroke="#dde2ec"/>
+    <text x="596" y="186" font-weight="600">Run state</text><text x="596" y="204" fill="#5a6480">per agent and run:</text><text x="596" y="221" fill="#5a6480">provenance, data</text><text x="596" y="238" fill="#5a6480">fingerprints, trust</text>
+    <rect x="584" y="266" width="162" height="70" rx="9" fill="#fff" stroke="#dde2ec" stroke-dasharray="5 4"/>
+    <text x="596" y="288" font-weight="600">Local model</text><text x="596" y="306" fill="#5a6480">optional, shipped off;</text><text x="596" y="323" fill="#5a6480">can only add caution</text>
+  </g>
+  <g stroke="#8a93ab" stroke-width="1.2" fill="none" stroke-dasharray="3 3">
+    <path d="M558 88H584"/><path d="M558 216H584"/><path d="M558 296H584"/>
+  </g>
+
+  <!-- company side -->
+  <g font-size="14" fill="#121a30" text-anchor="middle">
+    <rect x="826" y="100" width="146" height="74" rx="9" fill="#fff" stroke="#dde2ec"/><text x="899" y="130" font-weight="600">Human approver</text><text x="899" y="152" font-size="12.5" fill="#5a6480">Step-up only</text>
+    <rect x="826" y="318" width="146" height="124" rx="9" fill="#fff" stroke="#dde2ec"/><text x="899" y="346" font-weight="600">Tool server</text><text x="899" y="370" font-size="12.5" fill="#5a6480">26 tools. Accepts</text><text x="899" y="388" font-size="12.5" fill="#5a6480">only the broker's</text><text x="899" y="406" font-size="12.5" fill="#5a6480">token. Data may</text><text x="899" y="424" font-size="12.5" fill="#5a6480">carry injections.</text>
+  </g>
+
+  <!-- flows -->
+  <g stroke="#121a30" stroke-width="1.8" fill="none" marker-end="url(#a)">
+    <path d="M176 88H256"/>
+    <path d="M558 360C700 360 700 137 824 137"/>
+    <path d="M558 372H824"/>
+    <path d="M824 420C700 420 680 450 560 450"/>
+    <path d="M256 450C220 450 214 330 176 330"/>
+  </g>
+  <g font-size="12" fill="#121a30">
+    <text x="196" y="80">MCP call</text>
+    <text x="660" y="196" fill="#6141b8" font-weight="600">asks once</text>
+    <text x="650" y="364" fill="#0d7355" font-weight="600">sends once</text>
+    <text x="650" y="456">reply</text>
+    <text x="182" y="474">result + decision</text>
+  </g>
+
+  <!-- audit -->
+  <rect x="236" y="528" width="528" height="86" rx="12" fill="#fff" stroke="#121a30" stroke-width="1.5"/>
+  <text x="500" y="552" text-anchor="middle" font-size="15" font-weight="600" fill="#121a30">Tamper-evident audit log: one record for every call</text>
+  <text x="500" y="573" text-anchor="middle" font-size="13" fill="#5a6480">SHA-256 chain, Ed25519 signature per record, signed head, secrets redacted</text>
+  <text x="500" y="592" text-anchor="middle" font-size="13" fill="#5a6480">decision and execution status kept separate; verify, view, ECS export</text>
+  <rect x="810" y="528" width="178" height="86" rx="12" fill="#f6f8fb" stroke="#5a6480"/>
+  <text x="899" y="560" text-anchor="middle" font-size="14" font-weight="600" fill="#121a30">SOC dashboard</text>
+  <text x="899" y="582" text-anchor="middle" font-size="12.5" fill="#5a6480">read-only, authenticated</text>
+  <g stroke="#121a30" stroke-width="1.5" fill="none" marker-end="url(#a)"><path d="M500 484V526"/><path d="M764 571H808"/></g>
+</svg>
