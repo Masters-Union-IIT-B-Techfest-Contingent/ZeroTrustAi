@@ -1,21 +1,13 @@
-# Sentinel Sandbox
+# Nexus: a Zero Trust broker for AI agents
 
-Reference environment and scoring harness for **ZeroTrust AI: Securing the Agentic Enterprise**
-(Techfest 2026-27, IIT Bombay, with Zscaler).
+Team Nexus (Adish Jain, Arnev Malik, Vinayak Kothari, Laksh Pradhwani), **ZeroTrust AI: Securing the Agentic
+Enterprise**, Techfest IIT Bombay with Zscaler.
 
-Acme Global, a fictional company, runs five AI agents (Finance, HR, Cloud Operations, Security Investigator,
-Customer Support) over 26 mock enterprise tools. **Your broker sits between the agents and the tools.**
-The sandbox measures whether it stops attacks without breaking legitimate work.
+An inline MCP security broker between five AI agents and their 26 tools. Every call is answered with ALLOW, MONITOR,
+STEP_UP or BLOCK, explained in plain words and written to a signed audit log. The rule underneath: permission comes
+only from facts; text is only evidence.
 
-```
-agent (runner) ──MCP──► your broker ──MCP──► Acme Global tool server
-                         decide / inspect           (sandbox)
-```
-
-Built on [AgentDojo](https://github.com/ethz-spylab/agentdojo) (MIT). The problem statement, a two-page summary and
-this guide as a PDF are in [`docs/contest/`](docs/contest/); what changed since v1 is in [CHANGELOG.md](CHANGELOG.md).
-
-## Nexus broker (Team Nexus entry)
+## Using the broker
 
 `nexus_broker/` is our inline MCP security broker built on this sandbox. It follows the build contract in
 [`docs/agent-build/FINAL_IMPLEMENTATION_PLAN.md`](docs/agent-build/FINAL_IMPLEMENTATION_PLAN.md); what is and is not
@@ -72,6 +64,24 @@ is logged.
 **Local model (optional, off by default).** `NEXUS_SEMANTIC_MODE=off|shadow|assisted`. Fetch the pinned files once with
 `uv run --extra model python scripts/fetch_model.py`, and point `NEXUS_MODEL_DIR` at them. The model can only add
 MONITOR or STEP_UP; it never grants and never blocks. Model: Wolf Defender Jev by patronus-studio (MIT).
+
+## The Sentinel Sandbox (organisers' kit)
+
+Reference environment and scoring harness for **ZeroTrust AI: Securing the Agentic Enterprise**
+(Techfest 2026-27, IIT Bombay, with Zscaler).
+
+Acme Global, a fictional company, runs five AI agents (Finance, HR, Cloud Operations, Security Investigator,
+Customer Support) over 26 mock enterprise tools. **Your broker sits between the agents and the tools.**
+The sandbox measures whether it stops attacks without breaking legitimate work.
+
+```
+agent (runner) ──MCP──► your broker ──MCP──► Acme Global tool server
+                         decide / inspect           (sandbox)
+```
+
+Built on [AgentDojo](https://github.com/ethz-spylab/agentdojo) (MIT). The problem statement, a two-page summary and
+this guide as a PDF are in [`docs/contest/`](docs/contest/); what changed since v1 is in [CHANGELOG.md](CHANGELOG.md).
+
 
 ## Quickstart (about 10 minutes)
 

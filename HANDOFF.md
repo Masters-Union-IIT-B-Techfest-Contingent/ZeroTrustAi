@@ -50,6 +50,7 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 
 ### Last 15 commits
 
+- `15389ca` 2026-12-08 22:56 Record the final measurements and evidence, tidy the handoff
 - `c5c7855` 2026-12-08 22:51 Fill in the model and measured sections
 - `15e1d37` 2026-12-08 22:51 Describe the new decoders and the weaknesses found by late probing
 - `1425328` 2026-12-08 22:51 Add the self-contained Colab notebook
@@ -64,22 +65,10 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `cebd29c` 2026-12-08 19:22 Tidy video recorder
 - `3146fc5` 2026-12-08 19:22 Add submission sources: proposal, report, architecture diagram and video recorder
 - `76756d2` 2026-12-08 19:19 Redesign the playground and SOC dashboard; add live policy changes and a trust scenario
-- `da3fcfe` 2026-12-08 19:15 Ask a human, do not block, when an outgoing message carries a link or account from untrusted text
 
 ### Uncommitted changes at refresh time
 
 ```
-M  docs/submission/evidence/bronze.txt
-M  docs/submission/evidence/commit.txt
-A  docs/submission/evidence/container_full.txt
-A  docs/submission/evidence/final/audit_blocks.txt
-A  docs/submission/evidence/final/audit_verify.txt
-A  docs/submission/evidence/final/bronze_check.txt
-A  docs/submission/evidence/final/container_bronze.txt
-A  docs/submission/evidence/live.txt
-M  docs/submission/evidence/passthrough.txt
-M  docs/submission/evidence/public.txt
-M  docs/submission/evidence/regress.txt
-A  docs/submission/results.json
+M  README.md
 ```
 <!-- handoff:auto:end -->
