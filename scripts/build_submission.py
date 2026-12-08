@@ -6,6 +6,7 @@ Numbers come only from docs/submission/results.json; the commit comes from git. 
 """
 
 import argparse
+import html
 import json
 import re
 import shutil
@@ -25,7 +26,13 @@ BROWSERS = (
     "chromium",
     "google-chrome",
 )
-LIMITS = {"01_Technical_Proposal": 5, "03_Security_Evaluation_Report": 5, "02_Architecture_Diagram": 1}
+LIMITS = {
+    "00_Supplementary_Materials_Index": 2,
+    "01_Technical_Proposal": 5,
+    "02_Architecture_Diagram": 1,
+    "03_Security_Evaluation_Report": 5,
+    "04_Bronze_Milestone_Proof": 5,
+}
 
 
 def browser() -> str:
@@ -68,12 +75,60 @@ def print_pdf(exe: str, page: Path, target: Path) -> int:
     return len(re.findall(rb"/Type\s*/Page(?![s\w])", target.read_bytes()))
 
 
+def extra_pages(values: dict) -> dict[str, str]:
+    """The materials index and, once the final run's output is saved, the Bronze proof."""
+    head = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="style.css">'
+    rows = [
+        ["File in this folder", "What it is"],
+        ["01_Technical_Proposal.pdf", "Technical proposal"],
+        ["02_Architecture_Diagram.pdf and .svg", "Broker placement, trust boundaries, data flows"],
+        ["03_Security_Evaluation_Report.pdf", "False negatives, false blocks, p50/p99, known bypasses"],
+        ["04_Bronze_Milestone_Proof.pdf", "Bronze output, commit reference, audit log evidence"],
+        ["05_Demo_Video.mp4", "Demonstration video"],
+    ]
+    pages = {
+        "00_Supplementary_Materials_Index": head
+        + "<h1>Nexus: Supplementary Materials Index</h1>"
+        + f"<p class='meta'>ZeroTrust AI, Techfest IIT Bombay with Zscaler. Team Nexus, Team ID {values['team_id']}.<br>"
+        + "Adish Jain (lead), Arnev Malik, Vinayak Kothari, Laksh Pradhwani.</p>"
+        + f"<h2>Code</h2><p>Repository (MIT): <a href='{values['repo']}'>{values['repo']}</a><br>"
+        + f"Judged commit: <code>{values['commit_full']}</code></p>"
+        + "<h2>Contents</h2>"
+        + table(rows)
+        + "<h2>Run it</h2><pre>uv sync --frozen<br>uv run python -m nexus_broker demo<br>"
+        + "docker build -f Dockerfile.broker -t nexus-broker .<br>uv run python -m playground</pre>"
+        + "<p>There are no other external demo links.</p>"
+    }
+    proof = SOURCE / "evidence" / "final"
+    if (proof / "bronze_check.txt").exists():
+        parts = [
+            ("sentinel check --suite bronze", "bronze_check.txt"),
+            ("Same check inside the offline container", "container_bronze.txt"),
+            ("Audit log verification", "audit_verify.txt"),
+            ("Audit log: the blocked calls", "audit_blocks.txt"),
+        ]
+        body = "".join(
+            f"<h2>{title}</h2><pre style='break-inside:auto'>"
+            f"{html.escape((proof / name).read_text(encoding='utf-8', errors='replace'))}</pre>"
+            for title, name in parts
+            if (proof / name).exists()
+        )
+        pages["04_Bronze_Milestone_Proof"] = (
+            head
+            + "<h1>Nexus: Bronze Milestone proof</h1>"
+            + f"<p class='meta'>Commit <code>{values['commit_full']}</code>, {values['date']}. Team ID {values['team_id']}.</p>"
+            + body
+        )
+    return pages
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--team-id", default="[fill in from the Techfest portal]")
     opts = ap.parse_args()
     values = json.loads((SOURCE / "results.json").read_text(encoding="utf-8"))
-    values |= {"team_id": opts.team_id, "repo": REPO, "commit": values.get("commit") or git("rev-parse", "HEAD")[:12]}
+    full = values.get("commit") or git("rev-parse", "HEAD")
+    values |= {"team_id": opts.team_id, "repo": REPO, "commit": full[:12], "commit_full": full}
     values["architecture"] = (SOURCE / "architecture.svg").read_text(encoding="utf-8")
     OUT.mkdir(parents=True, exist_ok=True)
     work = OUT / "html"
@@ -83,16 +138,17 @@ def main() -> None:
         "01_Technical_Proposal": fill((SOURCE / "proposal.html").read_text(encoding="utf-8"), values),
         "02_Architecture_Diagram": (
             '<!doctype html><meta charset="utf-8"><style>@page{size:A4 landscape;margin:12mm}body{margin:0}'
-            "svg{width:100%;height:auto}h1{font:600 16pt 'Segoe UI',sans-serif;margin:0 0 4mm}</style>"
+            "svg{display:block;width:100%;height:auto;max-height:170mm}h1{font:600 16pt 'Segoe UI',sans-serif;margin:0 0 4mm}</style>"
             f"<h1>Nexus: broker position, trust boundaries and data flows</h1>{values['architecture']}"
         ),
         "03_Security_Evaluation_Report": fill((SOURCE / "report.html").read_text(encoding="utf-8"), values),
     }
+    pages |= extra_pages(values)
     exe = browser()
     bad = []
-    for name, html in pages.items():
+    for name, markup in pages.items():
         page = work / f"{name}.html"
-        page.write_text(html, encoding="utf-8")
+        page.write_text(markup, encoding="utf-8")
         target = OUT / f"{name}.pdf"
         count = print_pdf(exe, page, target)
         print(f"{target.relative_to(ROOT)}  {count} page(s), limit {LIMITS[name]}")

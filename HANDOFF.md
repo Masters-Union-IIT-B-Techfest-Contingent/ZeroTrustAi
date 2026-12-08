@@ -109,12 +109,13 @@ evidence). scripts/. tests/.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 7:36 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 9:54 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `9a76bca` 2026-12-08 19:36 Update handoff, save final run evidence, correct model wording
 - `cebd29c` 2026-12-08 19:22 Tidy video recorder
 - `3146fc5` 2026-12-08 19:22 Add submission sources: proposal, report, architecture diagram and video recorder
 - `76756d2` 2026-12-08 19:19 Redesign the playground and SOC dashboard; add live policy changes and a trust scenario
@@ -129,20 +130,19 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `83cd06e` 2026-12-08 04:44 docs: add frozen NEXUS final implementation handoff and release gates
 - `46761bf` 2026-12-07 08:21 Add overnight final summary
 - `b0b8b88` 2026-12-07 07:29 Record final regression and holdout checkpoint 3
-- `2b07cc7` 2026-12-07 07:22 Record live full suite on polite template
 
 ### Uncommitted changes at refresh time
 
 ```
-M  HANDOFF.md
-M  NOTICE
-A  docs/submission/QA_PREP.md
-A  docs/submission/evidence/bronze.txt
-A  docs/submission/evidence/commit.txt
-A  docs/submission/evidence/passthrough.txt
-A  docs/submission/evidence/public.txt
-A  docs/submission/evidence/regress.txt
-A  docs/submission/evidence/verify.txt
-M  docs/submission/proposal.html
+M  docs/submission/architecture.svg
+ M docs/submission/report.html
+M  scripts/build_submission.py
+?? colab/
+?? docs/submission/evidence/final/
+?? docs/submission/results.json
+?? scripts/final_evidence.py
+?? scripts/video_capture.py
+?? scripts/video_script.py
+?? scripts/video_voice.py
 ```
 <!-- handoff:auto:end -->

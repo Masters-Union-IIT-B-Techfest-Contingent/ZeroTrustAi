@@ -65,17 +65,18 @@
   <!-- flows -->
   <g stroke="#121a30" stroke-width="1.8" fill="none" marker-end="url(#a)">
     <path d="M176 88H256"/>
-    <path d="M558 360C700 360 700 137 824 137"/>
+    <path d="M558 350H766Q778 350 778 338V149Q778 137 790 137H824"/>
     <path d="M558 372H824"/>
     <path d="M824 420C700 420 680 450 560 450"/>
     <path d="M256 450C220 450 214 330 176 330"/>
   </g>
   <g font-size="12" fill="#121a30">
     <text x="196" y="80">MCP call</text>
-    <text x="660" y="196" fill="#6141b8" font-weight="600">asks once</text>
+    <text x="650" y="345" fill="#6141b8" font-weight="600">asks once</text>
     <text x="650" y="364" fill="#0d7355" font-weight="600">sends once</text>
     <text x="650" y="456">reply</text>
-    <text x="182" y="474">result + decision</text>
+    <text x="196" y="468">result +</text>
+    <text x="196" y="483">decision</text>
   </g>
 
   <!-- audit -->
