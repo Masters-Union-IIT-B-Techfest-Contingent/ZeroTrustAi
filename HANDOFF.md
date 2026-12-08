@@ -34,7 +34,8 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 - SUBMITTED on the Techfest portal 8 Dec 2026 (Drive folder link). The judged commit is tag round1-submission;
   do not move it unless the Drive PDFs that name it are replaced too, and never after the deadline.
 - 8 Dec, late: removed internal planning docs and other branches; redesigned the README (artwork in docs/assets/,
-  sandbox guide moved to docs/sandbox-kit.md). main is ahead of the tag by documentation only.
+  sandbox guide moved to docs/sandbox-kit.md). The tag then moved to the new-README commit and the Drive PDFs were replaced (about 23:40);
+  anything on main after the tag is a handoff note only.
 - Colab notebook: its cells passed on clean Linux with Python 3.12 (not yet run on Colab itself).
 
 ## Next steps
@@ -56,12 +57,13 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 11:37 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 11:40 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `a624480` 2026-12-08 23:37 Update the handoff for the new README
 - `d6874f9` 2026-12-08 23:37 Redesign the README around the broker, with demo, results and quick start
 - `1bba8d0` 2026-12-08 23:37 Move the organisers' sandbox guide to its own page
 - `8c6591a` 2026-12-08 23:37 Add README artwork: animated header, screenshots and a demo clip
@@ -76,7 +78,6 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 - `5aabe35` 2026-12-08 22:30 Keep video tooling out of the prototype bundle
 - `6e25ac9` 2026-12-08 22:29 Close gaps found by late probing: padded and re-encoded data, address carriers, parallel fragments, unrecordable arguments
 - `b043ac8` 2026-12-08 22:20 Restyle the playground and SOC dashboard in a cream palette
-- `5b74c6d` 2026-12-08 21:54 Correct two statements in the security report
 
 ### Uncommitted changes at refresh time
 
