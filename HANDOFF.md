@@ -55,12 +55,13 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 11:22 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 11:37 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `860769b` 2026-12-08 23:22 Remove internal planning documents and point references at what remains
 - `b79ef43` 2026-12-08 23:01 Note the Round 1 submission in the handoff
 - `b9b2ce0` 2026-12-08 22:56 Lead the README with the Nexus broker
 - `15389ca` 2026-12-08 22:56 Record the final measurements and evidence, tidy the handoff
@@ -75,35 +76,17 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 - `601a2bd` 2026-12-08 21:54 Add script that saves the Bronze proof for the submitted commit
 - `0471de9` 2026-12-08 21:54 Add materials index and Bronze proof pages, fix diagram labels and page fit
 - `9a76bca` 2026-12-08 19:36 Update handoff, save final run evidence, correct model wording
-- `cebd29c` 2026-12-08 19:22 Tidy video recorder
 
 ### Uncommitted changes at refresh time
 
 ```
-D  CLAUDE.md
-M  HANDOFF.md
-M  README.md
-M  colab/NEXUS_ZeroTrust.ipynb
-D  docs/AUDIT-RESPONSE.md
-D  docs/DESIGN.md
-M  docs/IMPLEMENTATION_STATUS.md
-D  docs/OVERNIGHT.md
-D  docs/V2_TO_V3_UPDATE_INSTRUCTIONS.md
-D  docs/V3_AUDIT.md
-D  docs/agent-build/FINAL_IMPLEMENTATION_PLAN.md
-D  docs/brief/Nexus_Team_Brief.pdf
-D  docs/brief/nexus-plan.html
-D  docs/report/ARCHITECTURE.md
-D  docs/report/ATLAS_CHECK.md
-D  docs/report/PROPOSAL_DRAFT.md
-D  docs/report/SECURITY_REPORT_DRAFT.md
-D  docs/submission/QA_PREP.md
-D  docs/v3/NEXUS_Hybrid_Decision_Plan_v3.pdf
-D  docs/v3/NEXUS_Team_Brief_v3.pdf
-M  holdout/hidden_tasks.py
-M  nexus_broker/__init__.py
-M  nexus_broker/engine.py
-M  nexus_broker/policy/policy.yaml
-M  tests/test_security_release_gates.py
+M README.md
+A  docs/assets/audit.png
+A  docs/assets/demo.gif
+A  docs/assets/hero.svg
+A  docs/assets/playground.png
+A  docs/assets/policy.png
+A  docs/assets/soc.png
+?? docs/sandbox-kit.md
 ```
 <!-- handoff:auto:end -->
