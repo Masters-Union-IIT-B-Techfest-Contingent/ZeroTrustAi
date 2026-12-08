@@ -12,3 +12,6 @@ redteam
 holdout
 *.log
 .env
+models/
+dist/
+colab/

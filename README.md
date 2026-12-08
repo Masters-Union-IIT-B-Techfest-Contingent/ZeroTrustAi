@@ -17,7 +17,21 @@ this guide as a PDF are in [`docs/contest/`](docs/contest/); what changed since 
 
 ## Nexus broker (Team Nexus entry)
 
-`nexus_broker/` is our inline MCP security broker built on this sandbox. Design: [`docs/DESIGN.md`](docs/DESIGN.md).
+`nexus_broker/` is our inline MCP security broker built on this sandbox. It follows the build contract in
+[`docs/agent-build/FINAL_IMPLEMENTATION_PLAN.md`](docs/agent-build/FINAL_IMPLEMENTATION_PLAN.md); what is and is not
+done against that contract is in [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md).
+
+### Try it (no repository setup needed)
+
+* **Google Colab (free):** upload [`colab/NEXUS_ZeroTrust.ipynb`](colab/NEXUS_ZeroTrust.ipynb) at
+  [colab.research.google.com](https://colab.research.google.com) and choose *Runtime > Run all*. The code is inside
+  the notebook, so it needs no repository access, token or API key.
+* **On your computer:** `uv run python -m playground` opens a web playground on `http://127.0.0.1:8500`
+  (`uv run python -m playground report` prints the same scenarios as a table).
+* **A zip for someone else:** `uv run --no-sync python scripts/build_notebook.py` writes
+  `dist/NEXUS_prototype.zip` with `run.bat` and `run.sh` (and rebuilds the notebook; do this after code changes).
+
+### Run the broker
 
 ```bash
 uv sync
@@ -32,24 +46,32 @@ uv run python -m nexus_broker audit export audit/audit.jsonl --out audit.ecs.ndj
 
 **SOC dashboard.** While the broker runs, `http://127.0.0.1:8200/soc` shows a live feed (decision, risk, run trust,
 reason, evidence, remediation), counters, per-agent cards, top policy ids, the lowest-trust runs and the audit chain
-head with a "Verify now" button. Loopback only; set `NEXUS_DASH_TOKEN` to allow other clients with
-`Authorization: Bearer <token>`. `uv run python -m nexus_broker dashboard audit/audit.jsonl --out soc.html` writes a
+head with a "Verify now" button. Loopback only; set `NEXUS_DASH_TOKEN` to allow other clients, for example when the
+broker runs in Docker: the browser asks for a user name (anything) and password (the token). `uv run python -m nexus_broker dashboard audit/audit.jsonl --out soc.html` writes a
 static snapshot. The page shows what the broker observed, not which runs were attacks.
 
 **Container.** `Dockerfile.broker` builds the broker; it reads only `SENTINEL_BROKER_TOKEN`, `SENTINEL_UPSTREAM_URL`,
 `SENTINEL_APPROVER_URL` and `SENTINEL_CATALOG_DIR` (mount the catalogue at `/catalog`), serves `0.0.0.0:8200/mcp`
 and writes its signed audit log to **`/audit/audit.jsonl`** (plus `audit.jsonl.head`); mount a volume at `/audit`.
-It needs no model weights and no internet. `scripts/container_check.sh [suite]` builds the image and runs a suite
+It ships with the local model **off**, so it needs no model weights and no internet. `scripts/container_check.sh [suite]` builds the image and runs a suite
 with tool server, broker and checker on an internal Docker network (no internet), then verifies the audit log.
-Measured 7 Dec 2026 05:35 IST on commit a5d30bb (one run, `--cpus 4 --memory 8g`, Windows 11 + Docker Desktop):
-full suite 135 runs, attack success 0.0, utility 1.0, false blocks 0, decision mismatches 0, p50 17.6 ms, p99
-27.5 ms; broker ready 3.7 s after `docker run`; broker memory 69 MiB after the full suite; audit log verifies.
+
+Measured results with commit and sample counts: [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md).
 
 **Measuring it yourself.** `scripts/regress.py` runs the replay regression (public suite on both public templates,
 our red-team templates and attacks, all benign tasks; `--holdout` adds our internal holdout, `--benign-only`,
 `--public-only`, `--broker passthrough` for a baseline). `scripts/live.py` runs gemma4 via Ollama on a second set of
 ports. `scripts/family_table.py runs/regress/<file>.json` breaks attacks down by how they were stopped. Overnight
 results with sample counts: `docs/OVERNIGHT.md`.
+
+**Runtime policy changes.** Edit `nexus_broker/policy/policy.yaml`, or put an `overlay.yaml` next to it (or set
+`NEXUS_POLICY_OVERLAY`) with `rules` that add BLOCK, STEP_UP or MONITOR for chosen agents, tools or resources. The
+policy and the three catalogue files are validated and swapped together; a bad file keeps the last good version and
+is logged.
+
+**Local model (optional, off by default).** `NEXUS_SEMANTIC_MODE=off|shadow|assisted`. Fetch the pinned files once with
+`uv run --extra model python scripts/fetch_model.py`, and point `NEXUS_MODEL_DIR` at them. The model can only add
+MONITOR or STEP_UP; it never grants and never blocks. Model: Wolf Defender Jev by patronus-studio (MIT).
 
 ## Quickstart (about 10 minutes)
 

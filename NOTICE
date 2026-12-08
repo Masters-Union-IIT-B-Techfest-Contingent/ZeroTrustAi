@@ -24,3 +24,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The optional local model adapter (nexus_broker/semantic) runs Wolf Defender Jev by patronus-studio
+(https://huggingface.co/patronus-studio/wolf-defender-jev, MIT, revision f4134bfdcfe9b38a2f2138fc83e549c48adad7d9).
+Its weights are not part of this repository and are off by default.
