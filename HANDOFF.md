@@ -161,12 +161,13 @@ Laksh Pradhwani. Laksh builds; leader submits on the portal.
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 6:40 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 6:55 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `3459697` 2026-12-08 18:40 Add standalone playground and pinned model fetch
 - `de281d8` 2026-12-08 18:34 Add release gate tests on an in-process world
 - `d87d502` 2026-12-08 18:34 Close audit findings in policy, DLP, engine, proxy and dashboard
 - `917b4db` 2026-12-08 18:34 Add finance, redaction and local model modules
@@ -181,18 +182,16 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `baea1e1` 2026-12-07 05:36 Record live red-team smoke and add full-redteam plan
 - `8785484` 2026-12-07 05:30 Refresh container numbers after resume
 - `a5d30bb` 2026-12-07 01:15 Record overnight pause
-- `2c19126` 2026-12-07 01:14 Record live hidden benign results
 
 ### Uncommitted changes at refresh time
 
 ```
-M  .gitignore
-A  playground/__main__.py
-A  playground/app.py
-A  playground/page.html
-A  playground/scenarios.py
-M  pyproject.toml
-A  scripts/fetch_model.py
-M  uv.lock
+M .dockerignore
+ M NOTICE
+ M README.md
+M  nexus_broker/audit/log.py
+M  tests/test_nexus_bounds.py
+M  tests/test_security_release_gates.py
+?? scripts/build_notebook.py
 ```
 <!-- handoff:auto:end -->

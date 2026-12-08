@@ -27,11 +27,11 @@ def _one_run(engine: Engine, i: int) -> None:
 
 def test_run_state_is_capped_and_memory_stays_flat():
     engine = Engine(PolicyStore(POLICY_FILE), audit=None)
-    for i in range(300):
+    for i in range(1300):  # past one-off growth: interned strings, the eviction markers of earlier runs
         _one_run(engine, i)
     tracemalloc.start()
     before = tracemalloc.take_snapshot()
-    for i in range(300, 1300):
+    for i in range(1300, 2300):
         _one_run(engine, i)
     after = tracemalloc.take_snapshot()
     tracemalloc.stop()

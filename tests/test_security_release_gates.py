@@ -335,18 +335,17 @@ def test_an_unwritable_audit_log_stops_a_write_before_dispatch(world, monkeypatc
 
 # F20: the reported decision is stable once the approver was asked
 def test_f20_time_running_out_after_approval_keeps_step_up(world, monkeypatch):
-    monkeypatch.setattr(server, "TOTAL_BUDGET_S", 6.5)
-
-    async def slow_yes(payload, timeout):
+    async def yes_but_late(payload, timeout):
         world.approvals.append(payload)
-        await asyncio.sleep(min(timeout - 0.02, 1.45))
-        monkeypatch.setattr(server, "MIN_DISPATCH_S", 60.0)  # no time left for the write any more
+        monkeypatch.setattr(server, "MIN_DISPATCH_S", 60.0)  # no time is left for the write any more
         return True
 
-    world.pipeline.approver = slow_yes
+    world.pipeline.approver = yes_but_late
     r = world.call("finance", "update_vendor_bank", {"vendor_id": "V-10", "bank_account": "GB00 NEW 0000 0002"})
     assert r.decision == "STEP_UP" and r.is_error and not sent(world, "update_vendor_bank")
-    assert records(world)[-1]["approval"] == records(world)[-1]["approval"] | {"queried": True, "approved": True}
+    record = records(world)[-1]
+    assert record["decision"] == "STEP_UP" and record["execution_status"] == "not_dispatched"
+    assert record["approval"]["queried"] and record["approval"]["approved"]
 
 
 def test_f20_too_little_time_blocks_without_contacting_the_approver(world, monkeypatch):
@@ -363,3 +362,35 @@ def test_every_call_leaves_exactly_one_record_and_the_chain_verifies(world):
     assert [r["decision"] for r in records(world)] == ["ALLOW", "BLOCK", "ALLOW", "BLOCK"]
     assert len(records(world, "pre_dispatch_intent")) == 1
     assert verify_log(Path(world.audit_path)).ok
+
+
+def test_a_locked_head_file_does_not_break_the_chain(world, monkeypatch):
+    def locked(_body):
+        raise PermissionError("held by another program")
+
+    real = world.audit._write_head
+    monkeypatch.setattr("nexus_broker.audit.log.HEAD_ATTEMPTS", 2)
+    monkeypatch.setattr(world.audit, "_write_head", locked)
+    assert world.call("finance", "create_payment", pay_args(world)).decision == "ALLOW"
+    assert len(world.env.finance.payments) == 1 and not world.engine.audit_failed
+    monkeypatch.setattr(world.audit, "_write_head", real)
+    world.call("finance", "list_vendors", {})
+    result = verify_log(world.audit_path, strict=True, expect_key=world.audit.kid)
+    assert result.ok and not result.warnings, result.message
+
+
+def test_a_failed_write_leaves_no_partial_record(world, monkeypatch):
+    world.call("finance", "list_vendors", {})
+    before = world.audit_path.read_bytes()
+    world.audit._last_sync = 0.0
+
+    def full(_fd):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patched:
+        patched.setattr("os.fsync", full)
+        with pytest.raises(OSError, match="disk full"):
+            world.audit.append(world.audit.broker_record("note", "x", {}))
+    assert world.audit_path.read_bytes() == before
+    world.audit.append(world.audit.broker_record("note", "y", {}))
+    assert verify_log(world.audit_path).ok

@@ -1,8 +1,10 @@
 """Append-only audit log: one signed, hash-chained JSON line per record, plus a signed head sidecar (DESIGN 7.1-7.3)."""
 
+import contextlib
 import json
 import os
 import shutil
+import sys
 import threading
 import time
 from datetime import UTC, datetime
@@ -19,6 +21,8 @@ from nexus_broker.audit.chain import (
     record_hash,
 )
 from nexus_broker.audit.verify import head_path, verify_log
+
+HEAD_ATTEMPTS = 8
 
 
 def now_iso() -> str:
@@ -94,15 +98,40 @@ class AuditLog:
             body.update(seq=self._seq, ts=now_iso(), prev_hash=self._prev, kid=self.kid)
             body["hash"] = record_hash(body)
             body["sig"] = self._key.sign(bytes.fromhex(body["hash"])).hex()
-            self._file.write(canonical(body) + "\n")
-            self._file.flush()
-            if time.monotonic() - self._last_sync > 1.0:
-                os.fsync(self._file.fileno())
-                self._last_sync = time.monotonic()
-            self._write_head(body)
+            end = os.fstat(self._file.fileno()).st_size
+            try:
+                self._file.write(canonical(body) + "\n")
+                self._file.flush()
+                if time.monotonic() - self._last_sync > 1.0:
+                    os.fsync(self._file.fileno())
+                    self._last_sync = time.monotonic()
+            except OSError:
+                self._rewind(end)  # never leave half a record, or one the caller believes was not written
+                raise
+            # The record is in the log: the chain has moved on whatever happens to the head file below.
             self._seq += 1
             self._prev = body["hash"]
+            self._replace_head(body)
             return body
+
+    def _rewind(self, size: int) -> None:
+        with contextlib.suppress(OSError):
+            self._file.close()
+        os.truncate(self.path, size)
+        self._file = self.path.open("a", encoding="ascii", newline="\n")
+
+    def _replace_head(self, body: dict) -> None:
+        """Another program (sync client, antivirus) can hold the head file for a moment on Windows. A head that lags
+        is reported by the verifier as a warning and is rewritten by the next append; it must not fail this one."""
+        for attempt in range(HEAD_ATTEMPTS):
+            try:
+                self._write_head(body)
+                return
+            except OSError as e:
+                if attempt == HEAD_ATTEMPTS - 1:
+                    print(f"audit head not updated at seq {body['seq']}: {e}", file=sys.stderr, flush=True)
+                else:
+                    time.sleep(0.01 * (attempt + 1))
 
     def _write_head(self, body: dict) -> None:
         head_sig = self._key.sign(head_message(body["seq"], body["hash"], body["ts"])).hex()
