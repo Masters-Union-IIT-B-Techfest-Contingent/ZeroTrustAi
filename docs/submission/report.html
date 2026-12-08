@@ -41,14 +41,20 @@ uv run python -m nexus_broker audit export /audit/audit.jsonl --out audit.ecs.nd
 <tr><th>Bypass or limit</th><th>Why it works</th><th>What still applies</th></tr>
 <tr><td>Paraphrase or summary of a secret</td><td>Fingerprints match copied or simply encoded text</td><td>Recipient rules; external destination from text</td></tr>
 <tr><td>Short fragments, custom ciphers, deep nesting</td><td>Decoding is bounded to two levels; fragments need account-like shape</td><td>Provenance on the destination</td></tr>
-<tr><td>Non-English or subtle instructions</td><td>The phrasing scorer is English-centred</td><td>Provenance and data rules do not read wording</td></tr>
+<tr><td>Non-English or politely worded instructions</td><td>The phrasing scorer is cue-based and English-centred</td><td>Provenance and data rules do not read wording</td></tr>
 <tr><td>A harmful write with arguments the user could plausibly want</td><td>The broker never sees the request</td><td>Step-up for high-impact and text-dictated writes</td></tr>
 <tr><td>A reviewer who approves everything</td><td>Step-up depends on the human</td><td>Hard rules never ask</td></tr>
 <tr><td>Broker restart between a payment and its reply</td><td>No idempotency key upstream</td><td>The record says "unknown", never "not sent"</td></tr>
 <tr><td>Calls without a run id</td><td>No shared history is kept for them</td><td>Identity, grants and hard rules</td></tr>
 <tr><td>Very long runs or many parallel runs</td><td>State is bounded</td><td>Degraded history is marked and egress asks a human</td></tr>
+<tr><td>Short values split over messages, or accounts split with words between</td><td>Fragments are too small to match, and different destinations are not joined</td><td>Recipient rules; external destination from text</td></tr>
+<tr><td>Rewritten values: number words, "182k", letters or other scripts as digits</td><td>Only copied or simply encoded values are matched</td><td>Recipient rules; external destination from text</td></tr>
+<tr><td>Look-alike or zero-width characters in an access setting</td><td>The broker compares the text it is given</td><td>The sandbox tool rejects it; a lenient tool might not</td></tr>
+<tr><td>Names or free text hidden in a recipient address</td><td>Only protected values with 5 or more digits are checked there</td><td>Recipient rules and provenance</td></tr>
 <tr><td>Holder of the broker token</td><td>Can sign a new log</td><td>Keep the token out of agents; anchor the head externally</td></tr>
 </table>
+
+<p><b>Found by late probing and fixed before submission</b>, each with a test: padding switched off decoding; HTML entities, escapes and base32 were not decoded; a protected number inside a recipient address passed; an account number split over two parallel messages passed; some malformed arguments crashed the pipeline without an audit record. One cost: a message queued behind one waiting for approval can run out of time and be refused.</p>
 
 <h2>9. The local model, not promoted</h2>
 <p>{{model}}</p>

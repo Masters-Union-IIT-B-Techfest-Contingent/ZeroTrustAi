@@ -47,7 +47,7 @@ Repository: {{repo}} (MIT), commit <code>{{commit}}</code>.</p>
 <h2>5. Detection approach</h2>
 <ul>
 <li><b>Provenance.</b> For each target, destination and value: where was it first seen in this run? Authority is per (tool, field): the vendor master is authoritative for a bank account, an invoice note never is.</li>
-<li><b>Data flow.</b> Values read are fingerprinted with every place they were seen; the strongest classification wins and later reclassification applies. Outgoing text is also checked decoded (base64, hex, URL, reversed, spaced digits) and across messages to one destination.</li>
+<li><b>Data flow.</b> Values read are fingerprinted with every place they were seen; the strongest classification wins and later reclassification applies. Outgoing text is also checked decoded (base64, base32, hex, URL, HTML entities, escapes, reversed, spaced digits), inside recipient addresses, and across messages to one destination.</li>
 <li><b>Entitlement.</b> A company domain is not permission. Protected data may go to the person it describes; to anyone else a human decides, and outside the company it is blocked.</li>
 <li><b>Finance.</b> The broker reads the invoice and vendor itself: unpaid, exact full amount in decimal, account on file, one payment in flight per invoice. A lost reply is recorded as unknown and not retried.</li>
 <li><b>Injected text.</b> A phrasing scorer flags and strips instruction sentences from tool results. It is evidence only.</li>

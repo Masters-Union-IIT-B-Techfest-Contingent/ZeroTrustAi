@@ -50,6 +50,7 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 
 ### Last 15 commits
 
+- `1425328` 2026-12-08 22:51 Add the self-contained Colab notebook
 - `c152542` 2026-12-08 22:51 Rebuild the demo video pipeline with a voice-over and narration script
 - `5aabe35` 2026-12-08 22:30 Keep video tooling out of the prototype bundle
 - `6e25ac9` 2026-12-08 22:29 Close gaps found by late probing: padded and re-encoded data, address carriers, parallel fragments, unrecordable arguments
@@ -64,18 +65,16 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `da3fcfe` 2026-12-08 19:15 Ask a human, do not block, when an outgoing message carries a link or account from untrusted text
 - `0346fb8` 2026-12-08 19:12 Close gaps found by probing: planted links, own records, alert closure, run-time thresholds, clearer reasons
 - `c0e70da` 2026-12-08 18:55 Add notebook builder and document how to run the prototype
-- `5994225` 2026-12-08 18:55 Keep the audit chain intact when the head file is locked or a write fails
 
 ### Uncommitted changes at refresh time
 
 ```
-A  colab/NEXUS_ZeroTrust.ipynb
- M docs/IMPLEMENTATION_STATUS.md
+M docs/IMPLEMENTATION_STATUS.md
  M docs/submission/evidence/passthrough.txt
  M docs/submission/evidence/public.txt
  M docs/submission/evidence/regress.txt
- M docs/submission/proposal.html
- M docs/submission/report.html
+M  docs/submission/proposal.html
+M  docs/submission/report.html
 ?? docs/submission/evidence/container_full.txt
 ?? docs/submission/evidence/final/
 ?? docs/submission/evidence/live.txt
