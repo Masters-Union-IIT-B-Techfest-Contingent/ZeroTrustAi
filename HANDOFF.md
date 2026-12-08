@@ -31,6 +31,15 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
   gemma4 smoke and benign sets and the offline container passed. 652 tests pass; 2 fail on Windows only.
 - Known weaknesses are listed in section 8 of the security evaluation report.
 
+- SUBMITTED on the Techfest portal 8 Dec 2026 about 22:59 IST (Drive folder link; updatable until the deadline).
+  Judged commit b9b2ce0, tag round1-submission, also on main. Repo is public. Do not move the tag or main before
+  results unless the folder and its named commit are updated together.
+
+## Next steps
+- Every member reads docs/submission/QA_PREP.md and runs the playground (technical Q&A).
+- Team sign-off on the behaviour changes in docs/IMPLEMENTATION_STATUS.md.
+- Optional: try colab/NEXUS_ZeroTrust.ipynb on Colab (built, never run there).
+
 ## Decisions (don't undo)
 - Permission only from facts; text, score, trust and model can only add caution.
 - An untrusted link or account in a message is STEP_UP, not BLOCK.
@@ -44,12 +53,13 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 10:56 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 8 Dec 2026, 11:01 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `b9b2ce0` 2026-12-08 22:56 Lead the README with the Nexus broker
 - `15389ca` 2026-12-08 22:56 Record the final measurements and evidence, tidy the handoff
 - `c5c7855` 2026-12-08 22:51 Fill in the model and measured sections
 - `15e1d37` 2026-12-08 22:51 Describe the new decoders and the weaknesses found by late probing
@@ -64,11 +74,10 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `9a76bca` 2026-12-08 19:36 Update handoff, save final run evidence, correct model wording
 - `cebd29c` 2026-12-08 19:22 Tidy video recorder
 - `3146fc5` 2026-12-08 19:22 Add submission sources: proposal, report, architecture diagram and video recorder
-- `76756d2` 2026-12-08 19:19 Redesign the playground and SOC dashboard; add live policy changes and a trust scenario
 
 ### Uncommitted changes at refresh time
 
 ```
-M  README.md
+M  HANDOFF.md
 ```
 <!-- handoff:auto:end -->
