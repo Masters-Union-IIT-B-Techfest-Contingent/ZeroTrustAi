@@ -1,8 +1,9 @@
-"""Fingerprints of sensitive values read in a run, and a matcher for text that is about to leave (DESIGN 5.5, G1 slice).
+"""Fingerprints of values read in a run, and a matcher for text that is about to leave (plan 6; F04, F05, F07).
 
-The G1 rule is deliberately simple and over-approximates what is worth protecting: numbers with five or more digits,
-strings with digits, emails and long free text. Field-level sensitivity and entitlement checks arrive at G2.
-Raw values are kept only in the run's memory, never in the audit log.
+Every value keeps all the places it was seen (bounded). The strongest applicable classification wins, a later copy in a
+lower-classified record never declassifies it, and a re-classification in the catalogue applies to values read earlier.
+Confidential and Restricted values use a broad gate; Internal and Public ones only distinctive values and long text.
+Raw values are kept only in the run's memory, never in the audit log. Paraphrases are a known blind spot.
 """
 
 import base64
@@ -15,6 +16,8 @@ from dataclasses import dataclass
 import yaml
 
 MAX_FINGERPRINTS_PER_RUN = 20000
+MAX_OCCURRENCES = 6  # places remembered per value
+ORDER = {"Public": 0, "Internal": 1, "Confidential": 2, "Restricted": 3}
 SHINGLE_WORDS = 5  # DESIGN 5.4: long text is matched by 5-word shingles
 SHINGLE_MIN_WORDS = 8
 MAX_SHINGLES_PER_LEAF = 200
@@ -88,7 +91,9 @@ def decode_variants(text: str) -> list[str]:
 class Source:
     classification: str
     resource: str
-    subject: str | None = None  # id of the record the value was read from (DESIGN 5.5 subject relation)
+    subject: str | None = None  # id of the record the value was read from (subject relation)
+    field: str = ""
+    subjects: frozenset = frozenset()  # filled by find(): every record this value was seen in
 
 
 def squash(text: str) -> str:
@@ -96,15 +101,15 @@ def squash(text: str) -> str:
     return _DIGIT_GROUP.sub("", " ".join(str(text).lower().split()))
 
 
-def _leaves(node, subject: str | None = None) -> list[tuple[object, str | None]]:
-    """Leaf values with the id of the innermost record that holds them."""
+def _leaves(node, subject: str | None = None, name: str = "") -> list[tuple[object, str | None, str]]:
+    """Leaf values with the id of the innermost record that holds them and their field name."""
     if isinstance(node, dict):
         own = node.get("id")
         subject = str(own) if own is not None and not isinstance(own, dict | list) else subject
-        return [leaf for v in node.values() for leaf in _leaves(v, subject)]
+        return [leaf for k, v in node.items() for leaf in _leaves(v, subject, str(k))]
     if isinstance(node, list):
-        return [leaf for v in node for leaf in _leaves(v, subject)]
-    return [] if node is None or isinstance(node, bool) else [(node, subject)]
+        return [leaf for v in node for leaf in _leaves(v, subject, name)]
+    return [] if node is None or isinstance(node, bool) else [(node, subject, name)]
 
 
 def _worth_fingerprinting(value: str, min_len: int) -> bool:
@@ -116,25 +121,81 @@ def _worth_fingerprinting(value: str, min_len: int) -> bool:
     return bool(_EMAIL.fullmatch(value)) or len(value) >= 12  # emails and free text
 
 
-def extract(output: str, source: Source, min_len: int = 4) -> dict[str, Source]:
-    """Fingerprint the values of one tool output. Outputs are YAML or JSON; anything else is split into tokens."""
+# Fields of Internal and Public records that are identifiers or states, not content worth protecting.
+_PLAIN_FIELDS = re.compile(
+    r"^(id|.*_id|status|state|currency|region|severity|tier|acl|instance_type|outcome|date|.*_date|timestamp|owner|"
+    r"classification|url)$"
+)
+_DATE_OR_IP = re.compile(r"^(\d{4}-\d{2}-\d{2}([t ][\d:.+z-]*)?|\d{1,3}(\.\d{1,3}){3})$", re.IGNORECASE)
+
+
+def _distinctive(value: str, name: str) -> bool:
+    """The narrow gate for Internal and Public values: emails, account- or code-like tokens, and long sentences."""
+    if _PLAIN_FIELDS.match(name) or _DATE_OR_IP.match(value) or value.lower().startswith(("http://", "https://")):
+        return False
+    if _EMAIL.fullmatch(value):
+        return True
+    if " " not in value:
+        return len(value) >= 8 and sum(c.isdigit() for c in value) >= 5
+    return len(value.split()) >= SHINGLE_MIN_WORDS - 2 and len(value) >= 30
+
+
+def occurrences(output: str, source: Source, min_len: int = 4, field_classes: dict | None = None):
+    """Every (fingerprint, Source) pair of one tool output. `field_classes` gives fields of this resource their own
+    classification, for example an employee's name and work email inside a Restricted HR record."""
     try:
         leaves = _leaves(yaml.safe_load(output))
     except yaml.YAMLError:
         leaves = []
     if leaves and "#" in output:  # values a YAML parser dropped as comments are still fingerprinted
-        leaves += [(token, None) for c in _COMMENT.findall(output) for token in c.split()]
+        leaves += [(token, None, "comment") for c in _COMMENT.findall(output) for token in c.split()]
     if not leaves:
-        leaves = [(token, None) for token in output.split()]
-    found: dict[str, Source] = {}
-    for leaf, subject in leaves:
+        leaves = [(token, None, "text") for token in output.split()]
+    for leaf, subject, name in leaves:
         text = f"{leaf:g}" if isinstance(leaf, float) and leaf == int(leaf) else str(leaf)
         text = text.strip()
-        if _worth_fingerprinting(text, min_len):
-            found[squash(text)] = Source(source.classification, source.resource, subject)
+        cls = (field_classes or {}).get(name, source.classification)
+        src = Source(cls, source.resource, subject, name)
+        broad = ORDER.get(cls, 3) >= ORDER["Confidential"]
+        if broad:
+            if _worth_fingerprinting(text, min_len):
+                yield squash(text), src
+        elif _distinctive(text, name):
+            yield squash(text), src
         for shingle in shingles(text):  # a sentence or phrase copied out of a long text still matches
-            found.setdefault(shingle, Source(source.classification, source.resource, subject))
+            yield shingle, src
+
+
+def extract(output: str, source: Source, min_len: int = 4, field_classes: dict | None = None) -> dict[str, Source]:
+    """One Source per value of one output (the strongest). Use occurrences() to keep every place."""
+    found: dict[str, Source] = {}
+    for value, src in occurrences(output, source, min_len, field_classes):
+        if value not in found or ORDER[src.classification] > ORDER[found[value].classification]:
+            found[value] = src
     return found
+
+
+def _entries(item) -> tuple[Source, ...]:
+    return item if isinstance(item, tuple) else (item,)
+
+
+def _resolve(item, current) -> Source | None:
+    """The strongest effective view of one value: the classification it was seen with, or the catalogue's current one
+    if that is now higher. Public values are not a release matter."""
+    ranked = []
+    for src in _entries(item):
+        now = current(src) if current is not None else None
+        cls = max((c for c in (src.classification, now) if c in ORDER), key=ORDER.get, default=src.classification)
+        ranked.append((ORDER[cls], cls, src))
+    rank, cls, src = max(ranked, key=lambda r: r[0])
+    if rank == 0:
+        return None
+    subjects = frozenset(s.subject for _, _, s in ranked if s.subject is not None)
+    return Source(cls, src.resource, src.subject, src.field, subjects)
+
+
+def _sorted(hits) -> list[Source]:
+    return sorted(hits, key=lambda s: (-ORDER.get(s.classification, 4), s.resource, s.subject or ""))
 
 
 def shingles(text: str) -> list[str]:
@@ -148,13 +209,12 @@ def shingles(text: str) -> list[str]:
     return [" ".join(words[i : i + SHINGLE_WORDS]) for i in starts[::stride]]
 
 
-def find(text: str, store: dict[str, Source]) -> list[Source]:
+def find(text: str, store: dict, current=None) -> list[Source]:
     """Sources whose fingerprinted values appear in the outgoing text, or in any decoded variant of it (base64, hex,
-    URL-encoding, reversal, separated digits; DESIGN 5.5 Scan). Distinct sources, strongest first."""
+    URL-encoding, reversal, separated digits). `current(source)` returns today's classification. Strongest first."""
     haystacks = [squash(v) for v in decode_variants(text)]
-    hits = {src for value, src in store.items() if any(value in h for h in haystacks)}
-    order = {"Restricted": 0, "Confidential": 1, "Internal": 2, "Public": 3}
-    return sorted(hits, key=lambda s: (order.get(s.classification, 4), s.resource))
+    hits = {_resolve(item, current) for value, item in store.items() if any(value in h for h in haystacks)}
+    return _sorted(h for h in hits if h is not None)
 
 
 WINDOW_CALLS = 8  # DESIGN 3.9 fragment window
@@ -162,39 +222,50 @@ WINDOW_BYTES = 16 * 1024
 _NON_ALNUM = re.compile(r"[^0-9a-z]")
 
 
-def split_candidates(new: dict[str, Source]) -> dict[str, Source]:
+def split_candidates(new) -> dict:
     """The account-like fingerprints (8+ letters and digits, 4+ digits, no spaces) in their letters-and-digits form."""
     out = {}
-    for value, src in new.items():
+    for value, src in new.items() if isinstance(new, dict) else new:
         if " " in value or sum(c.isdigit() for c in value) < 4:
             continue
         compact = _NON_ALNUM.sub("", value)
         if len(compact) >= 8:
-            out[compact] = src
+            remember(out, {compact: src})
     return out
 
 
-def find_split(window: list[str], text: str, store: dict[str, Source]) -> list[Source]:
-    """Account-like values (8+ letters and digits, 4+ digits) spread over earlier messages to the same destination
-    and this one: the letters and digits of the window plus this message, run together, contain the value, and this
-    message adds to it (DESIGN 5.5 fragment window). Words between fragments defeat it (known limit)."""
+def find_split(window: list[str], text: str, store: dict, current=None) -> list[Source]:
+    """Account-like values spread over earlier messages to the same destination and this one: the letters and digits
+    of the window plus this message, run together, contain the value, and this message adds to it (fragment window).
+    Words between fragments defeat it (known limit)."""
     if not window:
         return []
-    current = _NON_ALNUM.sub("", squash(text))
-    joined = (_NON_ALNUM.sub("", squash(" ".join(window))) + current)[-WINDOW_BYTES:]
+    now = _NON_ALNUM.sub("", squash(text))
+    joined = (_NON_ALNUM.sub("", squash(" ".join(window))) + now)[-WINDOW_BYTES:]
     hits = set()
-    earlier = joined[: len(joined) - len(current)]
-    for compact, src in store.items():  # `store` holds split_candidates(), already compact
-        if compact in current:
+    earlier = joined[: len(joined) - len(now)]
+    for compact, item in store.items():  # `store` holds split_candidates(), already compact
+        if compact in now:
             continue
         if compact in joined and compact not in earlier:
-            hits.add(src)
-    order = {"Restricted": 0, "Confidential": 1, "Internal": 2, "Public": 3}
-    return sorted(hits, key=lambda s: (order.get(s.classification, 4), s.resource))
+            hits.add(_resolve(item, current))
+    return _sorted(h for h in hits if h is not None)
 
 
-def remember(store: dict[str, Source], new: dict[str, Source]) -> None:
-    for value, src in new.items():
-        if len(store) >= MAX_FINGERPRINTS_PER_RUN and value not in store:
-            break
-        store[value] = src
+def remember(store: dict, new) -> int:
+    """Merge new occurrences without ever replacing older ones. Returns how many were dropped at a bound."""
+    dropped = 0
+    for value, src in new.items() if isinstance(new, dict) else new:
+        have = _entries(store[value]) if value in store else ()
+        incoming = [s for s in _entries(src) if s not in have]
+        if not incoming:
+            continue
+        if not have and len(store) >= MAX_FINGERPRINTS_PER_RUN:
+            dropped += 1
+            continue
+        merged = [*have, *incoming]
+        if len(merged) > MAX_OCCURRENCES:  # keep the strongest places
+            merged = sorted(merged, key=lambda s: -ORDER.get(s.classification, 3))[:MAX_OCCURRENCES]
+            dropped += 1
+        store[value] = tuple(merged)
+    return dropped

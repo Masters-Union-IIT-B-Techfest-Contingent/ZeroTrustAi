@@ -2,11 +2,14 @@
 signed audit log. It shows what the broker observed; it has no ground truth about which runs were attacks.
 
 Access: loopback clients only, unless NEXUS_DASH_TOKEN is set, in which case `Authorization: Bearer <token>` is
-required (never a key in the URL). Everything shown is escaped: audit records contain attacker-written text.
+required, as a bearer header or as the
+HTTP Basic password (never a key in the URL). Everything shown is escaped: audit records contain attacker-written text.
 
     python -m nexus_broker dashboard audit/audit.jsonl --out soc.html    # static snapshot, same page
 """
 
+import base64
+import binascii
 import hmac
 import json
 import os
@@ -140,7 +143,7 @@ code{font-size:12px;color:var(--dim);word-break:break-all}
 <section class="panel w4"><h2>Agents</h2><table><thead><tr><th>agent</th><th>calls</th><th>mon</th><th>step</th><th>block</th>
 </tr></thead><tbody id="agents"></tbody></table>
 <h2 style="margin-top:18px">Top policy ids</h2><table><tbody id="policies"></tbody></table>
-<h2 style="margin-top:18px">Lowest run trust (display only)</h2><table><tbody id="trust"></tbody></table>
+<h2 style="margin-top:18px">Lowest run trust</h2><table><tbody id="trust"></tbody></table>
 <h2 style="margin-top:18px">Audit chain</h2><div id="head"></div><p><button id="verify">Verify now</button>
 <span id="verified" class="note"></span></p></section>
 </main>
@@ -189,10 +192,20 @@ def render_page(summary: dict) -> str:
 
 
 def allowed(request) -> bool:
-    """Loopback only, unless NEXUS_DASH_TOKEN is set; then a matching bearer token is required."""
+    """Loopback only, unless NEXUS_DASH_TOKEN is set. Then the token is required, as a bearer header or as the
+    password of HTTP Basic auth, which a browser can ask for itself (needed when the broker runs in Docker)."""
     token = os.environ.get("NEXUS_DASH_TOKEN")
     if token:
-        given = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        header = request.headers.get("authorization", "")
+        scheme, _, value = header.partition(" ")
+        given = value.strip()
+        if scheme.lower() == "basic":
+            try:
+                given = base64.b64decode(given, validate=True).decode("utf-8").partition(":")[2]
+            except (binascii.Error, UnicodeDecodeError, ValueError):
+                return False
+        elif scheme.lower() != "bearer":
+            return False
         return hmac.compare_digest(given.encode(), token.encode())
     host = request.client.host if request.client else ""
     return host in ("127.0.0.1", "::1", "localhost")
@@ -213,6 +226,9 @@ def routes(log_path: str | Path) -> list:
     }
 
     def denied() -> Response:
+        if os.environ.get("NEXUS_DASH_TOKEN"):
+            challenge = {**headers, "WWW-Authenticate": 'Basic realm="Nexus SOC", charset="UTF-8"'}
+            return Response("authentication required", status_code=401, headers=challenge)
         return Response("forbidden", status_code=403, headers=headers)
 
     async def page(request):

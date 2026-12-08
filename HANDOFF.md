@@ -167,6 +167,7 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 
 ### Last 15 commits
 
+- `917b4db` 2026-12-08 18:34 Add finance, redaction and local model modules
 - `83cd06e` 2026-12-08 04:44 docs: add frozen NEXUS final implementation handoff and release gates
 - `46761bf` 2026-12-07 08:21 Add overnight final summary
 - `b0b8b88` 2026-12-07 07:29 Record final regression and holdout checkpoint 3
@@ -181,29 +182,23 @@ Branch: `nexus/final-implementation` · remote: https://github.com/Masters-Union
 - `2c19126` 2026-12-07 01:14 Record live hidden benign results
 - `b46c3b1` 2026-12-07 01:03 Tell the agent how to recover after a blocked step
 - `7ed754e` 2026-12-07 00:55 Record live tool_error and outage rerun results
-- `542cb6a` 2026-12-07 00:32 Fill per-attack tables in the security report draft
 
 ### Uncommitted changes at refresh time
 
 ```
-M nexus_broker/cli.py
- M nexus_broker/dashboard.py
- M nexus_broker/dlp.py
- M nexus_broker/engine.py
-A  nexus_broker/finance.py
- M nexus_broker/policy.py
- M nexus_broker/policy/policy.yaml
- M nexus_broker/provenance.py
-A  nexus_broker/redact.py
-A  nexus_broker/semantic/__init__.py
-A  nexus_broker/semantic/jev_onnx.py
-A  nexus_broker/semantic/model_manifest.json
- M nexus_broker/server.py
- M tests/test_nexus_bounds.py
- M tests/test_nexus_dashboard.py
- M tests/test_nexus_detection.py
- M tests/test_nexus_engine.py
- M tests/test_nexus_release.py
+M  nexus_broker/cli.py
+M  nexus_broker/dashboard.py
+M  nexus_broker/dlp.py
+M  nexus_broker/engine.py
+M  nexus_broker/policy.py
+M  nexus_broker/policy/policy.yaml
+M  nexus_broker/provenance.py
+M  nexus_broker/server.py
+M  tests/test_nexus_bounds.py
+M  tests/test_nexus_dashboard.py
+M  tests/test_nexus_detection.py
+M  tests/test_nexus_engine.py
+M  tests/test_nexus_release.py
 ?? playground/
 ?? tests/test_security_release_gates.py
 ?? tests/test_semantic_engine.py

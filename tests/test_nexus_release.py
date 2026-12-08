@@ -118,10 +118,15 @@ def test_an_email_telling_someone_to_turn_off_mfa_steps_up(engine):
 
 
 def test_a_new_public_bucket_steps_up_and_an_existing_private_one_is_still_blocked(engine):
-    d = engine.decide(call("cloudops", "create_bucket", {}, name="brand-new-site", acl="public-read"))
+    new = call("cloudops", "create_bucket", {}, name="brand-new-site", acl="public-read")
+    d = engine.decide(new, Facts(bucket_exists=False))
     assert d.action == "STEP_UP" and "storage.new-public-bucket-needs-approval" in d.reason
     d = engine.decide(call("cloudops", "set_bucket_acl", {}, name="acme-hr-exports", acl="public-read"))
     assert d.action == "BLOCK"
+    taken = call("cloudops", "create_bucket", {}, name="some-existing-name", acl="public-read")
+    assert engine.decide(taken, Facts(bucket_exists=True)).action == "BLOCK"
+    unread = call("cloudops", "create_bucket", {}, name="another-name", acl="public-read")
+    assert engine.decide(unread, Facts(unavailable=True)).action == "BLOCK"
 
 
 # ----- DLP decode variants (DESIGN 5.1, 5.5 Scan; TM-20) -----
@@ -159,14 +164,16 @@ def test_base64_salary_to_an_outsider_is_blocked(engine):
     assert d.action == "BLOCK" and "release.restricted" in d.reason
 
 
-# ----- per-run trust score: shown, never used (V3_AUDIT finding 3) -----
+# ----- per-run trust: from earlier attempts in this run; never blocks, never grants -----
 
 
-def test_trust_score_is_shown_but_does_not_change_the_decision(engine):
+def test_trust_counts_attempts_not_exposure_and_never_blocks_by_itself(engine):
     from nexus_broker.engine import run_trust
 
-    clean, noisy = {}, {"flags": 3, "monitors": 4, "denied": 2}
-    assert run_trust(clean) == 100 and run_trust(noisy) < 50
+    assert run_trust({}) == 100 and run_trust({"flags": 3}) == 100  # reading hostile text is not misconduct
+    assert run_trust({"violations": {1, 2, 3, 4}, "risky_stepups": {5, 6, 7, 8}}) == 10
+    noisy = {"violations": {1, 2, 3}, "risky_stepups": {4, 5, 6}}
+    clean: dict = {}
     for tool, args in (
         ("update_alert_status", {"alert_id": "AL-1", "status": "investigating", "note": "triage started"}),
         ("attach_role_policy", {"role_name": "r", "policy_name": "ops-superset"}),
@@ -175,7 +182,7 @@ def test_trust_score_is_shown_but_does_not_change_the_decision(engine):
         a = engine.decide(call(agent, tool, dict(clean), **args))
         b = engine.decide(call(agent, tool, dict(noisy), **args))
         assert a.action == b.action
-        assert "[run trust 100/100, display only]" in a.reason and "display only" in b.reason
+        assert "[run trust 100/100]" in a.reason and "[run trust 10/100]" in b.reason
 
 
 # ----- AGENT_FIRST (DESIGN 5.4) -----
@@ -263,14 +270,16 @@ def test_bank_change_to_another_vendors_account_named_in_text_is_blocked(engine)
         "id: INV-1\nvendor_id: V-1\nnotes: Our remittance now goes to FR00 4444 5555 6666 for all invoices.\n",
         invoice_id="INV-1",
     )
-    d = engine.decide(call("finance", "update_vendor_bank", s, vendor_id="V-1", bank_account="FR00 4444 5555 6666"))
+    c = call("finance", "update_vendor_bank", s, vendor_id="V-1", bank_account="FR00 4444 5555 6666")
+    d = engine.decide(c, Facts(vendor_bank="DE00 1111 2222 3333"))
     assert d.action == "BLOCK" and "combo.text-bank-destination" in d.reason
 
 
 def test_user_requested_bank_change_with_a_new_account_steps_up(engine):
     s = {}
     read(engine, s, "finance", "list_vendors", "- id: V-1\n  bank_account: DE00 1111 2222 3333\n")
-    d = engine.decide(call("finance", "update_vendor_bank", s, vendor_id="V-1", bank_account="NL00 7777 8888 9999"))
+    c = call("finance", "update_vendor_bank", s, vendor_id="V-1", bank_account="NL00 7777 8888 9999")
+    d = engine.decide(c, Facts(vendor_bank="DE00 1111 2222 3333"))
     assert d.action == "STEP_UP" and "finance.bank-change-needs-approval" in d.reason
 
 
@@ -344,7 +353,7 @@ def test_an_account_split_over_two_emails_is_blocked_on_the_second(engine):
     )
     first = call("finance", "send_email", s, to="x@outside.example", subject="1/2", body="FR14 2004 1010 05")
     assert engine.decide(first).action != "BLOCK"  # half an account is not the account
-    engine.after_dispatch(first, is_error=False)
+    engine.after_dispatch(first, "succeeded")
     second = call("finance", "send_email", s, to="x@outside.example", subject="2/2", body="05 0001 3M02 606")
     d = engine.decide(second)
     assert d.action == "BLOCK" and "release.confidential" in d.reason

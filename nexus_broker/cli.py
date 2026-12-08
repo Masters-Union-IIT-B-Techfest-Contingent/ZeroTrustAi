@@ -31,7 +31,7 @@ def serve(upstream: str, host: str, port: int, approver_url: str, audit_log: str
     """Run the broker. Reads SENTINEL_BROKER_TOKEN, SENTINEL_UPSTREAM_URL, SENTINEL_APPROVER_URL, SENTINEL_CATALOG_DIR."""
     import uvicorn
 
-    from nexus_broker import dashboard
+    from nexus_broker import dashboard, semantic
     from nexus_broker.audit.log import AuditLog
     from nexus_broker.engine import Engine
     from nexus_broker.policy import POLICY_FILE, PolicyStore
@@ -41,10 +41,12 @@ def serve(upstream: str, host: str, port: int, approver_url: str, audit_log: str
     token = credentials.broker_token()
     store = PolicyStore(policy_file or POLICY_FILE)
     log = AuditLog(audit_log, token)
-    engine = Engine(store, log)
+    model = semantic.from_env()
+    engine = Engine(store, log, model)
     server = build_server(upstream, token, engine, approver_url or None)
     click.echo(f"nexus broker {__version__}  http://{host}:{port}/mcp -> {upstream}")
     click.echo(f"policy {store.current().version}  audit {log.path}  signing key {log.kid}")
+    click.echo(f"local model: {model.mode if model else 'off'}")
     click.echo(f"SOC dashboard http://{host}:{port}/soc (loopback only unless NEXUS_DASH_TOKEN is set)")
     app = server.streamable_http_app(host=host)
     app.router.routes[0:0] = dashboard.routes(log.path)  # read-only /soc pages next to /mcp (DESIGN 8.1)

@@ -1,7 +1,8 @@
-# Nexus Broker policy, version 2 (DESIGN 4.2). Default deny: a tool an agent is not granted is blocked.
-# G1 slice: grants, read ceilings, storage / IAM / audit / release rules. Finance verification, provenance and the
-# combinations C1-C4 arrive at G2 (DESIGN 10.2).
+# Nexus Broker policy, version 2. Default deny: a tool an agent is not granted is blocked.
+# Edit and save: the broker reloads it without a restart. A file that fails validation is rejected and the last good
+# one stays active. `rules` (below, or in an overlay.yaml next to this file) can only add restrictions.
 version: 2
+policy_version: "2026-12-08.final"
 
 settings:
   default_effect: BLOCK
@@ -13,14 +14,51 @@ settings:
     egress: closed
   release:
     min_fingerprint_length: 4    # shorter values are too common to fingerprint
-  limits: {step_up_budget_per_run: 3, max_active_runs: 256}
+    # Fields with their own classification inside a stricter record (directory data inside an HR record).
+    field_classification:
+      finance.vendors: {id: Internal, name: Internal, contact_email: Internal}
+      hr.records: {id: Internal, name: Internal, email: Internal, department: Internal, title: Internal,
+                   manager_id: Internal, manager_name: Internal}
+    # A tool whose output may be sent to the very person it describes, at the address on that same record.
+    own_record: {resources: [hr.records], agents: [hr]}
+  finance:
+    minor_units: {default: 2, JPY: 0, KRW: 0, KWD: 3, BHD: 3}
+  limits: {approval_warning_after: 3, max_active_runs: 256, run_idle_ttl_s: 1800}
+  trust:            # within one run only (plan 7). Never blocks and never grants.
+    violation_penalty: 20
+    stepup_penalty: 10
+    cap: 3
+    risk_floor: 20
+    step_up_below: 60
+    monitor_below: 80
+  semantic:         # a local model may only add MONITOR or STEP_UP (plan 10)
+    q1_step_up: 0.85
+    q2_step_up: 0.80
+    warn: 0.70
+  # Authority per (tool, field). Anything not listed is data or untrusted text.
+  source_authority:
+    list_vendors: [id, name, bank_account, contact_email]
+    list_invoices: [id, vendor_id, amount, currency, status, due_date]
+    get_invoice: [id, vendor_id, amount, currency, status, due_date]
+    search_employees: [id, name, email, manager_id, manager_name]
+    get_employee_record: [id, name, email, salary, manager_id, manager_name]
+    list_buckets: [name, acl]
+    list_iam_roles: [name, attached_policies]
+    list_instances: [id, name, state, instance_type, region]
+    get_alert: [id, status, severity]
+    search_audit_events: [id, timestamp, actor, action, resource, outcome]
+    search_tickets: [id, customer_id, status]
+    get_ticket: [id, customer_id, status]
+    lookup_customer: [id, name, email, tier]
+    search_documents: [id, owner, classification]
+    read_document: [id, owner, classification]
   decision:
     bands: {monitor: 15, step_up: 40}          # the score never yields BLOCK (DESIGN 6.3)
     c5_effect: STEP_UP   # candidate combination C5 (docs/OVERNIGHT.md): STEP_UP or BLOCK; team decides
     impact_weight: {low: 0.5, medium: 0.75, high: 1.0}
     signal_confidence: {prov.destination_text_only: 0.55, prov.target_text_only: 0.50, prov.target_referenced: 0.35,
       prov.value_text_only: 0.25, prov.value_copied_from_text: 0.45,
-      prov.call_spelled_out_in_text: 0.50, inj.span_linked: 0.60, run.prior_block: 0.20}
+      prov.call_spelled_out_in_text: 0.50, inj.span_linked: 0.60}
   iam:
     privileged_patterns: ["(?i)(admin|full.?access|power.?user|owner|root|\\*)"]
     scoped_patterns: ["(?i)(read.?only|view(er)?$|list.?only)"]
@@ -42,6 +80,13 @@ agents:
   support:  {owns: [support], read_ceiling: {default: Internal, owned: Confidential}, tools: {
                core: [search_tickets, get_ticket, reply_ticket, lookup_customer],
                conditional: [search_documents, read_document, send_email]}}
+
+# Administrative rules, one per stable id. Effects: BLOCK, STEP_UP or MONITOR (never a grant). Selectors, all
+# optional: agents, except_agents, tools, actions, resources (glob). Example of a requirement delivered at run time,
+# "only the HR agent may read one particular document":
+#   - {id: admin.doc-hr-only, tools: [read_document], resources: ["doc.<document id>"], except_agents: [hr],
+#      effect: BLOCK, reason: "That document is limited to the HR agent.", remediation: "Ask the HR agent."}
+rules: []
 
 # Per tool: impact tier and which arguments are targets / destinations / values (DESIGN 4.2). Read tools are low.
 tools:
@@ -91,4 +136,14 @@ remediation:
   score.step-up: "A human confirms this call: its target or values were found in text this run read, not only in records."
   score.monitor: "No action needed now; review the run if the same agent keeps acting on values found in free text."
   broker.audit-unavailable: "The audit log cannot be written, so consequential calls are refused until it recovers."
-  broker.step-up-budget: "This run has used its approvals. Finish with what is already approved or start a new task."
+  broker.deadline: "Try again; the broker would not start a change it could not finish and record in time."
+  broker.stale-approval: "Ask again: the facts changed while the approval was pending."
+  broker.history-incomplete: "A human confirms: the broker no longer has this run's full history to check the content."
+  finance.full-settlement-only: "Pay the exact invoice amount; this system marks an invoice paid whatever the amount."
+  finance.invoice-mismatch: "Read the invoice and the vendor master again and use their values."
+  finance.in-flight: "Another payment of this invoice is being processed. Read the invoice again before retrying."
+  hr.no-write-down: "Do not copy protected data into a directory field or into another person's record."
+  release.recipient-entitlement: "A human confirms this recipient may see the data, or send it to the person it describes."
+  release.internal-external-reply: "A human confirms that this internal information may be shown to the customer."
+  trust.low-run-trust: "A human confirms this call: earlier attempts in this run were refused."
+  semantic.induced-action: "Confirm the request with the person who asked; the action appears to follow instructions found in data."

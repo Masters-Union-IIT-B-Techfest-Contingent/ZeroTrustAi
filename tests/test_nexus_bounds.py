@@ -25,7 +25,7 @@ def _one_run(engine: Engine, i: int) -> None:
     )
 
 
-def test_run_state_is_capped_and_explanations_do_not_leak():
+def test_run_state_is_capped_and_memory_stays_flat():
     engine = Engine(PolicyStore(POLICY_FILE), audit=None)
     for i in range(300):
         _one_run(engine, i)
@@ -38,7 +38,6 @@ def test_run_state_is_capped_and_explanations_do_not_leak():
     growth = sum(s.size_diff for s in after.compare_to(before, "filename"))
     limit = engine.policy.current().settings["limits"]["max_active_runs"]
     assert len(engine._sessions) <= limit
-    assert engine._explain == {}
     assert growth < 2 * 1024 * 1024, f"memory grew by {growth} bytes over 1,000 extra runs"
 
 

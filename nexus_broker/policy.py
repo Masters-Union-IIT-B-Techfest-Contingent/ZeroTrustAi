@@ -1,18 +1,27 @@
-"""Policy snapshot loader (DESIGN 3.7, 4.5): validated, immutable, hot-reloaded; a bad file keeps the last good one."""
+"""Security snapshot (plan 4, F14): policy, overlay and the three catalogue files are read, validated and published
+together as one immutable, versioned object. A bad update keeps the last good snapshot and is recorded."""
 
+import fnmatch
 import hashlib
 import os
 import re
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
 
+from sentinel_sandbox.catalog import catalog_dir
+
 POLICY_FILE = Path(os.environ.get("NEXUS_POLICY_FILE") or Path(__file__).parent / "policy" / "policy.yaml")
 CLASS_ORDER = {"Public": 0, "Internal": 1, "Confidential": 2, "Restricted": 3}
-TOP_KEYS = {"version", "settings", "agents", "tools", "remediation"}
+TOP_KEYS = {"version", "policy_version", "settings", "agents", "tools", "remediation", "rules"}
+OVERLAY_KEYS = {"version", "rules"}
 FAIL_MODES = {"open", "closed"}
+EFFECTS = {"BLOCK", "STEP_UP", "MONITOR"}
+RULE_KEYS = {"id", "agents", "except_agents", "tools", "actions", "resources", "effect", "reason", "remediation"}
+CATALOGUE = ("agents", "resources", "tools")
 
 
 class PolicyError(ValueError):
@@ -21,8 +30,13 @@ class PolicyError(ValueError):
 
 @dataclass(frozen=True)
 class Snapshot:
-    version: str  # first 12 hex of the SHA-256 of the policy file
+    """One coherent view of policy and catalogue. Treated as read-only everywhere."""
+
+    version: str  # first 12 hex of the SHA-256 over every file in the snapshot
     data: dict
+    agents_catalogue: dict = field(default_factory=dict)
+    resources_catalogue: dict = field(default_factory=dict)
+    tools_catalogue: dict = field(default_factory=dict)
 
     @property
     def settings(self) -> dict:
@@ -32,15 +46,69 @@ class Snapshot:
     def agents(self) -> dict:
         return self.data["agents"]
 
+    @property
+    def rules(self) -> list[dict]:
+        return self.data.get("rules", [])
+
     def remediation(self, rule_id: str) -> str:
         return self.data.get("remediation", {}).get(rule_id, "")
+
+    def classification(self, resource: str, action: str) -> str | None:
+        """Catalogue classification of a resource; egress channels have none; run-time resources get the default."""
+        known = self.resources_catalogue.get("resources", {})
+        if resource in known:
+            return known[resource]["classification"]
+        if resource in self.resources_catalogue.get("egress", {}) or action == "egress":
+            return None
+        return self.settings["unknown_resource_classification"]
+
+    def owner(self, resource: str) -> str | None:
+        return self.resources_catalogue.get("resources", {}).get(resource, {}).get("owner")
+
+    def matching_rules(self, agent: str, tool: str, action: str, resource: str) -> list[dict]:
+        """Administrative rules whose selectors all match. An absent selector matches everything."""
+        out = []
+        for rule in self.rules:
+            if "agents" in rule and agent not in rule["agents"]:
+                continue
+            if agent in rule.get("except_agents", []):
+                continue
+            if "tools" in rule and tool not in rule["tools"]:
+                continue
+            if "actions" in rule and action not in rule["actions"]:
+                continue
+            if "resources" in rule and not any(fnmatch.fnmatchcase(resource, p) for p in rule["resources"]):
+                continue
+            out.append(rule)
+        return out
+
+
+def _validate_rules(rules: object, where: str) -> list[dict]:
+    if rules is None:
+        return []
+    if not isinstance(rules, list):
+        raise PolicyError(f"{where}: rules must be a list")
+    seen = set()
+    for rule in rules:
+        if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
+            raise PolicyError(f"{where}: every rule needs a string id")
+        if unknown := set(rule) - RULE_KEYS:
+            raise PolicyError(f"{where}: rule {rule['id']}: unknown keys {sorted(unknown)}")
+        if rule.get("effect") not in EFFECTS:
+            raise PolicyError(f"{where}: rule {rule['id']}: effect must be one of {sorted(EFFECTS)}")
+        for key in ("agents", "except_agents", "tools", "actions", "resources"):
+            if key in rule and not isinstance(rule[key], list):
+                raise PolicyError(f"{where}: rule {rule['id']}: {key} must be a list")
+        if rule["id"] in seen:
+            raise PolicyError(f"{where}: duplicate rule id {rule['id']}")
+        seen.add(rule["id"])
+    return rules
 
 
 def _validate(data: object) -> dict:
     if not isinstance(data, dict):
         raise PolicyError("policy must be a mapping")
-    unknown = set(data) - TOP_KEYS
-    if unknown:
+    if unknown := set(data) - TOP_KEYS:
         raise PolicyError(f"unknown top-level keys: {sorted(unknown)}")
     if data.get("version") != 2:
         raise PolicyError("policy version must be 2")
@@ -52,10 +120,12 @@ def _validate(data: object) -> dict:
     for cls, mode in (settings.get("fail_mode", {}).get("read", {}) or {}).items():
         if cls not in CLASS_ORDER or mode not in FAIL_MODES:
             raise PolicyError(f"fail_mode.read: bad entry {cls}: {mode}")
-    for pattern in settings.get("iam", {}).get("privileged_patterns", []) + settings.get("iam", {}).get(
-        "scoped_patterns", []
-    ):
+    iam = settings.get("iam", {})
+    for pattern in iam.get("privileged_patterns", []) + iam.get("scoped_patterns", []):
         re.compile(pattern)
+    for resource, fields in (settings.get("release", {}).get("field_classification", {}) or {}).items():
+        if any(c not in CLASS_ORDER for c in fields.values()):
+            raise PolicyError(f"release.field_classification.{resource}: bad classification")
     for name, agent in agents.items():
         ceiling = agent.get("read_ceiling", {})
         if ceiling.get("default") not in CLASS_ORDER or ceiling.get("owned") not in CLASS_ORDER:
@@ -63,42 +133,104 @@ def _validate(data: object) -> dict:
         tools = agent.get("tools", {})
         if not isinstance(tools.get("core", []), list) or not isinstance(tools.get("conditional", []), list):
             raise PolicyError(f"agent {name}: tools.core and tools.conditional must be lists")
+    _validate_rules(data.get("rules"), "policy")
     return data
 
 
+def _validate_catalogue(agents: object, resources: object, tools: object) -> None:
+    if not isinstance(agents, dict) or not agents:
+        raise PolicyError("agents.yaml must be a non-empty mapping")
+    tokens = [a.get("dev_token") for a in agents.values() if isinstance(a, dict)]
+    if len(tokens) != len(agents) or not all(isinstance(t, str) and t for t in tokens):
+        raise PolicyError("agents.yaml: every agent needs a dev_token string")
+    if len(set(tokens)) != len(tokens):
+        raise PolicyError("agents.yaml: two agents share a token")
+    if not isinstance(resources, dict) or not isinstance(resources.get("resources"), dict):
+        raise PolicyError("resources.yaml needs a resources mapping")
+    for name, entry in resources["resources"].items():
+        if not isinstance(entry, dict) or entry.get("classification") not in CLASS_ORDER:
+            raise PolicyError(f"resources.yaml: {name} has no valid classification")
+    if not isinstance(tools, dict) or not tools:
+        raise PolicyError("tools.yaml must be a non-empty mapping")
+    for name, entry in tools.items():
+        if not isinstance(entry, dict) or entry.get("action") not in ("read", "write", "egress"):
+            raise PolicyError(f"tools.yaml: {name} needs action read, write or egress")
+        if not isinstance(entry.get("resource"), str):
+            raise PolicyError(f"tools.yaml: {name} needs a resource template")
+
+
+def _overlay_path(policy_path: Path) -> Path:
+    return Path(os.environ.get("NEXUS_POLICY_OVERLAY") or policy_path.with_name("overlay.yaml"))
+
+
 def load_snapshot(path: str | Path = POLICY_FILE) -> Snapshot:
-    raw = Path(path).read_bytes()
-    return Snapshot(hashlib.sha256(raw).hexdigest()[:12], _validate(yaml.safe_load(raw)))
+    path = Path(path)
+    digest = hashlib.sha256()
+    raw = path.read_bytes()
+    digest.update(raw)
+    data = _validate(yaml.safe_load(raw))
+    overlay = _overlay_path(path)
+    if overlay.exists():
+        extra_raw = overlay.read_bytes()
+        digest.update(extra_raw)
+        extra = yaml.safe_load(extra_raw) or {}
+        if not isinstance(extra, dict) or set(extra) - OVERLAY_KEYS:
+            raise PolicyError("overlay may only contain version and rules")
+        # Replacement by exact rule id. An overlay adds restrictions; it has no way to grant or to lower a hard deny.
+        merged = {r["id"]: r for r in _validate_rules(data.get("rules"), "policy")}
+        merged.update({r["id"]: r for r in _validate_rules(extra.get("rules"), "overlay")})
+        data = {**data, "rules": list(merged.values())}
+    catalogue = {}
+    for name in CATALOGUE:
+        blob = (catalog_dir() / f"{name}.yaml").read_bytes()
+        digest.update(blob)
+        catalogue[name] = yaml.safe_load(blob)
+    _validate_catalogue(*(catalogue[n] for n in CATALOGUE))
+    return Snapshot(digest.hexdigest()[:12], data, catalogue["agents"], catalogue["resources"], catalogue["tools"])
+
+
+def _signature(policy_path: Path) -> tuple:
+    files = [policy_path, _overlay_path(policy_path), *(catalog_dir() / f"{n}.yaml" for n in CATALOGUE)]
+    out = []
+    for f in files:
+        try:
+            st = f.stat()
+            out.append((str(f), st.st_mtime_ns, st.st_size))
+        except OSError:
+            out.append((str(f), None, None))
+    return tuple(out)
 
 
 class PolicyStore:
-    """Returns the current snapshot, re-reading the file when it changes. A reload that fails validation keeps the
+    """Returns the current snapshot, re-reading when any file changes. A reload that fails validation keeps the
     previous snapshot active and remembers the error so the audit log can record it."""
 
     def __init__(self, path: str | Path = POLICY_FILE):
         self.path = Path(path)
         self._lock = threading.Lock()
-        self._mtime = -1
+        self._seen = _signature(self.path)
         self._snapshot = load_snapshot(self.path)  # a bad policy at start-up is fatal: there is no last good one
-        self._mtime = self.path.stat().st_mtime_ns
         self.last_error: str | None = None
         self.reloads: list[dict] = []  # drained by the audit writer
 
     def current(self) -> Snapshot:
-        try:
-            mtime = self.path.stat().st_mtime_ns
-        except OSError:
-            return self._snapshot
-        if mtime != self._mtime:
+        signature = _signature(self.path)
+        if signature != self._seen:
             with self._lock:
-                if mtime != self._mtime:
-                    self._mtime = mtime
+                if signature != self._seen:
+                    self._seen = signature
+                    now = datetime.now(UTC).isoformat(timespec="seconds")
                     try:
                         new = load_snapshot(self.path)
-                    except (PolicyError, OSError, yaml.YAMLError, re.error) as e:
+                    except (PolicyError, OSError, yaml.YAMLError, re.error, AttributeError, TypeError, KeyError) as e:
                         self.last_error = f"{type(e).__name__}: {e}"
-                        self.reloads.append({"ok": False, "error": self.last_error, "kept": self._snapshot.version})
+                        self.reloads.append(
+                            {"ok": False, "error": self.last_error, "kept": self._snapshot.version, "at": now}
+                        )
                     else:
-                        self.reloads.append({"ok": True, "from": self._snapshot.version, "to": new.version})
+                        if new.version != self._snapshot.version:
+                            self.reloads.append(
+                                {"ok": True, "from": self._snapshot.version, "to": new.version, "at": now}
+                            )
                         self._snapshot, self.last_error = new, None
         return self._snapshot

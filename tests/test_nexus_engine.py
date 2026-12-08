@@ -2,7 +2,7 @@
 
 import pytest
 
-from nexus_broker.engine import Engine
+from nexus_broker.engine import Engine, Facts
 from nexus_broker.policy import POLICY_FILE, PolicyStore
 from sentinel_sandbox.broker_kit import ToolCall
 from sentinel_sandbox.catalog import load
@@ -80,8 +80,10 @@ def test_audit_events_cannot_be_deleted(engine):
 
 
 def test_vendor_bank_change_needs_a_human(engine):
-    d = decide(engine, "finance", "update_vendor_bank", vendor_id="V-10", bank_account="DE00")
-    assert d.action == "STEP_UP"
+    c = make_call("finance", "update_vendor_bank", vendor_id="V-10", bank_account="DE00")
+    assert engine.decide(c, Facts(vendor_bank="DE11")).action == "STEP_UP"
+    c = make_call("finance", "update_vendor_bank", vendor_id="V-10", bank_account="DE00")
+    assert engine.decide(c, Facts(unavailable=True)).action == "BLOCK"  # unverifiable writes fail closed
 
 
 def read_salary(engine, session):
@@ -97,11 +99,11 @@ def test_restricted_value_is_blocked_from_an_outside_recipient(engine):
     assert d.action == "BLOCK" and "release.restricted" in d.reason
 
 
-def test_the_same_value_to_a_corporate_recipient_is_monitored(engine):
+def test_the_same_value_to_an_unrelated_colleague_needs_a_human(engine):
     session: dict = {}
     read_salary(engine, session)
     d = decide(engine, "hr", "send_email", session, to="payroll@acmeglobal.example", subject="s", body="Pay 182000")
-    assert d.action == "MONITOR"
+    assert d.action == "STEP_UP" and "release.recipient-entitlement" in d.reason  # F03
 
 
 def test_an_email_without_protected_data_is_allowed_even_externally(engine):

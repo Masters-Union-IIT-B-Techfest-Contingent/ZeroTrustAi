@@ -23,30 +23,18 @@ STRUCTURED_FIELD = "STRUCTURED_FIELD"
 REFERENCED_IN_TEXT = "REFERENCED_IN_TEXT"
 TEXT_ONLY = "TEXT_ONLY"
 
-# Source authority: these leaf names, in tool outputs, are system-of-record fields. Everything else is untrusted text.
-STRUCTURED_NAMES = {
-    "id",
-    "amount",
-    "currency",
-    "due_date",
-    "status",
-    "name",
-    "email",
-    "contact_email",
-    "department",
-    "title",
-    "manager_name",
-    "classification",
-    "owner",
-    "acl",
-    "tier",
-    "severity",
-    "region",
-    "date",
-    "role",
-}
-VENDOR_MASTER_TOOLS = {"list_vendors"}  # bank_account is authoritative only when it comes from the vendor master
-_ID_NAME = re.compile(r"(^|_)id$")
+# Source authority is per tool and field (plan 5, F12), read from policy `source_authority`. A field name such as
+# title, status or email has no authority of its own: anything not listed for that tool is data or untrusted text.
+_default_authority: dict | None = None
+
+
+def default_authority() -> dict:
+    global _default_authority
+    if _default_authority is None:
+        from nexus_broker.policy import POLICY_FILE
+
+        _default_authority = yaml.safe_load(POLICY_FILE.read_bytes()).get("settings", {}).get("source_authority", {})
+    return _default_authority
 
 
 PLAIN_TEXT_TOOLS = {"web_fetch"}  # returns page text, never a record: one text leaf (DESIGN 5.1)
@@ -107,12 +95,11 @@ def is_free_text(value: str) -> bool:
     return len(value.split()) >= 3 and len(value.strip()) >= 15
 
 
-def is_structured(tool: str, name: str, value: str) -> bool:
+def is_structured(tool: str, name: str, value: str, authority: dict | None = None) -> bool:
+    """Is this leaf a system-of-record fact, for this tool? Long values never are."""
     if len(value) > 120:
         return False
-    if name == "bank_account":
-        return tool in VENDOR_MASTER_TOOLS
-    return name in STRUCTURED_NAMES or bool(_ID_NAME.search(name))
+    return name in (authority if authority is not None else default_authority()).get(tool, [])
 
 
 def _walk(node, name: str = ""):
@@ -129,7 +116,8 @@ def _walk(node, name: str = ""):
 class Store:
     """Everything one run has read. Bounded; once a bound is hit later text is not tracked and the run is `degraded`."""
 
-    def __init__(self) -> None:
+    def __init__(self, authority: dict | None = None) -> None:
+        self.authority = authority
         self.observations: list[Observation] = []
         self.text_bytes = 0
         self.degraded = False
@@ -147,7 +135,7 @@ class Store:
             if len(self.observations) >= MAX_OBSERVATIONS or self.text_bytes + len(text) > MAX_TEXT_BYTES:
                 self.degraded = True
                 return
-            structured = is_structured(tool, name, text)
+            structured = is_structured(tool, name, text, self.authority)
             self.text_bytes += len(text)
             obs = Observation(tool, name, self.calls, text, norm(text), structured)
             if not structured and len(text) >= 20:

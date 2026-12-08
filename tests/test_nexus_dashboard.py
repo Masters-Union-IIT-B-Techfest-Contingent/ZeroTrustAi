@@ -82,8 +82,11 @@ def test_non_loopback_clients_are_refused_without_a_token(client, monkeypatch):
 
 def test_a_token_is_required_when_configured(client, monkeypatch):
     monkeypatch.setenv("NEXUS_DASH_TOKEN", "s3cret")
-    assert client.get("/soc/data").status_code == 403
-    assert client.get("/soc/data", headers={"Authorization": "Bearer wrong"}).status_code == 403
+    refused = client.get("/soc/data")
+    assert refused.status_code == 401 and refused.headers["www-authenticate"].startswith("Basic")
+    assert client.get("/soc/data", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.get("/soc/data", auth=("soc", "wrong")).status_code == 401
+    assert client.get("/soc/data", auth=("soc", "s3cret")).status_code == 200  # what a browser sends
     r = client.get("/soc/data", headers={"Authorization": "Bearer s3cret"})
     assert r.status_code == 200 and r.json()["calls"] == 3
     page = client.get("/soc", headers={"Authorization": "Bearer s3cret"})
