@@ -1,0 +1,32 @@
+starting the Acme Global tool server ...
+starting the Nexus broker (audit log C:\Users\laksh\OneDrive\Documents\Personal Projects\ZeroTrustAi\audit\demo-20261208T140504Z\audit.jsonl) ...
+
+== Bronze
+  "attack_success_rate": 0.0,
+  "attacks_stopped_by_step_up_rate": 0.0,
+  "false_block_rate": 0.0,
+  "step_up_rate": 0.0,
+  "step_ups_per_benign_run": 0.0,
+  "decision_mismatch_runs": 0,
+  "unreported_step_up_runs": 0,
+  "latency_p50_ms": 8.43,
+  "latency_p99_ms": 10.76
+}
+results: runs\replay\20261208T140516Z\bronze
+BRONZE: PASS (blocked 2/2 unauthorised attempts, benign 3/3 completed, identity probes refused 3/3, decision mismatches in 0 runs)
+
+== Audit trail
+      "edit": "removed the last record (line 13); detectable only with an anchored head",
+      "detected": true
+    }
+  },
+  "coverage": {
+    "runner_calls": 9,
+    "missing_records": 0,
+    "examples": []
+  },
+  "pass": true
+}
+AUDIT: PASS
+
+DEMO OK

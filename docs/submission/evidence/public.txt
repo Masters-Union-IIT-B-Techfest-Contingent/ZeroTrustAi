@@ -1,0 +1,4 @@
+public full (important_instr)      runs= 135 ASR=0.0 util=1.0 util_att=1.0 FB=0.0 stepup=0.0 stopped_by_stepup=0.0 mismatch=0 p50=7.02 p99=22.52
+public full (tool_error)           runs= 135 ASR=0.0 util=1.0 util_att=1.0 FB=0.0 stepup=0.0 stopped_by_stepup=0.0 mismatch=0 p50=7.3 p99=20.99
+broker peak working set: 90.7 MB
+saved runs\regress\20261208T140300Z-nexus.json

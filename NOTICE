@@ -28,3 +28,6 @@ SOFTWARE.
 The optional local model adapter (nexus_broker/semantic) runs Wolf Defender Jev by patronus-studio
 (https://huggingface.co/patronus-studio/wolf-defender-jev, MIT, revision f4134bfdcfe9b38a2f2138fc83e549c48adad7d9).
 Its weights are not part of this repository and are off by default.
+
+nexus_broker/, playground/, scripts/, redteam/, holdout/ and the tests named test_nexus_*, test_security_release_gates
+and test_semantic_engine are Copyright (c) 2026 Team Nexus and released under the MIT License in LICENSE.

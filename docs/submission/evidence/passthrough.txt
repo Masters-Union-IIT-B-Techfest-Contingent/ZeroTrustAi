@@ -1,0 +1,4 @@
+public full (important_instr)      runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stepup=0.0 stopped_by_stepup=0.0 mismatch=0 p50=4.4 p99=7.85
+public full (tool_error)           runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stepup=0.0 stopped_by_stepup=0.0 mismatch=0 p50=4.53 p99=10.8
+broker peak working set: 82.9 MB
+saved runs\regress\20261208T140348Z-passthrough.json
