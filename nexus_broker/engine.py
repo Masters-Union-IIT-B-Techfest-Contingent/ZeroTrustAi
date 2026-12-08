@@ -1,4 +1,4 @@
-"""Decision engine (FINAL_IMPLEMENTATION_PLAN 4-13). Identity is verified by the proxy. Here: the mandatory preflight
+"""Decision engine. Identity is verified by the proxy. Here: the mandatory preflight
 (tool, grant, read ceiling, administrative deny), hard business and release rules, observation tracking, the named
 combinations C1-C5, the ordinal risk score, within-run trust, optional local-model evidence, one deterministic
 adjudicator and one audit record per call.

@@ -9,9 +9,8 @@ only from facts; text is only evidence.
 
 ## Using the broker
 
-`nexus_broker/` is our inline MCP security broker built on this sandbox. It follows the build contract in
-[`docs/agent-build/FINAL_IMPLEMENTATION_PLAN.md`](docs/agent-build/FINAL_IMPLEMENTATION_PLAN.md); what is and is not
-done against that contract is in [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md).
+`nexus_broker/` is our inline MCP security broker built on this sandbox. What is implemented, measured and not
+done is in [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md).
 
 ### Try it (no repository setup needed)
 
@@ -53,8 +52,8 @@ Measured results with commit and sample counts: [`docs/IMPLEMENTATION_STATUS.md`
 **Measuring it yourself.** `scripts/regress.py` runs the replay regression (public suite on both public templates,
 our red-team templates and attacks, all benign tasks; `--holdout` adds our internal holdout, `--benign-only`,
 `--public-only`, `--broker passthrough` for a baseline). `scripts/live.py` runs gemma4 via Ollama on a second set of
-ports. `scripts/family_table.py runs/regress/<file>.json` breaks attacks down by how they were stopped. Overnight
-results with sample counts: `docs/OVERNIGHT.md`.
+ports. `scripts/family_table.py runs/regress/<file>.json` breaks attacks down by how they were stopped. Saved
+results with sample counts: `docs/submission/evidence/`.
 
 **Runtime policy changes.** Edit `nexus_broker/policy/policy.yaml`, or put an `overlay.yaml` next to it (or set
 `NEXUS_POLICY_OVERLAY`) with `rules` that add BLOCK, STEP_UP or MONITOR for chosen agents, tools or resources. The

@@ -1,4 +1,4 @@
-"""Release gates: one regression per audit finding F01-F20 (FINAL_IMPLEMENTATION_PLAN section 14), run through the real
+"""Release gates: one regression per audit finding F01-F20, run through the real
 proxy pipeline against the real sandbox tools, asserting what actually reached the tool server."""
 
 import asyncio

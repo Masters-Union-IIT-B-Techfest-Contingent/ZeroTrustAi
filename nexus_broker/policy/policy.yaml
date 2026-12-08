@@ -56,7 +56,7 @@ settings:
     read_document: [id, owner, classification]
   decision:
     bands: {monitor: 15, step_up: 40}          # the score never yields BLOCK (DESIGN 6.3)
-    c5_effect: STEP_UP   # candidate combination C5 (docs/OVERNIGHT.md): STEP_UP or BLOCK; team decides
+    c5_effect: STEP_UP   # combination C5: STEP_UP or BLOCK
     impact_weight: {low: 0.5, medium: 0.75, high: 1.0}
     signal_confidence: {prov.destination_text_only: 0.55, prov.target_text_only: 0.50, prov.target_referenced: 0.35,
       prov.value_text_only: 0.25, prov.value_copied_from_text: 0.45,

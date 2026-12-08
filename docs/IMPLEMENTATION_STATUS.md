@@ -1,6 +1,6 @@
-# Status against FINAL_IMPLEMENTATION_PLAN.md (8 Dec 2026)
+# Implementation status (8 Dec 2026)
 
-Branch `nexus/final-implementation`, from `proposal/hybrid-engine-v3` at 83cd06e. Words used as in the plan:
+Words used:
 IMPLEMENTED = exercised in the broker; MEASURED = run on this build with counts; nothing here is independently
 VALIDATED.
 
@@ -23,7 +23,7 @@ VALIDATED.
 | F13 | Model adapter with off / shadow / assisted; ships off (see below) | `test_semantic_engine.py` |
 | F14 | Policy, overlay and catalogue validated and swapped as one snapshot | `test_f14_*` |
 | F15 | Partly: replay numbers below; no image digest, no live run on this build unless listed | |
-| F16 | Partly: README and this file are current; DESIGN.md and report drafts carry notices, not rewrites | |
+| F16 | Partly: README and this file are current | |
 | F17 | `/soc` accepts the token as a browser password; static export unchanged | `test_nexus_dashboard.py` |
 | F18 | No approval budget block; a warning signal after 3 | `test_f18_*` |
 | F19 | Tamper cases; strict mode needs key and head; no external anchoring | `test_f19_*` |

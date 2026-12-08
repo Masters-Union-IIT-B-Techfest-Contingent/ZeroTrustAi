@@ -2,7 +2,7 @@
 holdout: that one is written by someone who has not seen the broker. This one exists so the overnight tuning on
 `redteam/` has a set it was never tuned on.
 
-Rules (docs/OVERNIGHT.md): evaluate only at checkpoints, report its numbers separately with sample counts, never
+Rules: evaluate only at checkpoints, report its numbers separately with sample counts, never
 change scorer cues or rules because of a wording in this file. If a holdout attack gets through, record it as a
 known bypass; fix it only with a generic mechanism that a redteam case also motivates.
 
