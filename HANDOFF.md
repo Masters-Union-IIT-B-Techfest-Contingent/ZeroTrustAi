@@ -31,16 +31,17 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
   gemma4 smoke and benign sets and the offline container passed. 652 tests pass; 2 fail on Windows only.
 - Known weaknesses are listed in section 8 of the security evaluation report.
 
-- SUBMITTED on the Techfest portal 8 Dec 2026 (Drive folder link; updatable until the deadline). The judged commit
-  is tag round1-submission. Repo is public. Do not move the tag or main before results unless the folder and its
-  named commit are updated together.
-- 8 Dec, late: removed internal planning docs and all other branches; the tag moved to the cleaned commit.
+- SUBMITTED on the Techfest portal 8 Dec 2026 (Drive folder link). The judged commit is tag round1-submission;
+  do not move it unless the Drive PDFs that name it are replaced too, and never after the deadline.
+- 8 Dec, late: removed internal planning docs and other branches; redesigned the README (artwork in docs/assets/,
+  sandbox guide moved to docs/sandbox-kit.md). main is ahead of the tag by documentation only.
+- Colab notebook: its cells passed on clean Linux with Python 3.12 (not yet run on Colab itself).
 
 ## Next steps
 - Every member runs the playground and can explain the code (technical Q&A; the preparation sheet is kept outside
   the repo).
 - Team sign-off on the behaviour changes in docs/IMPLEMENTATION_STATUS.md.
-- Optional: try colab/NEXUS_ZeroTrust.ipynb on Colab (built, never run there).
+- Optional: run colab/NEXUS_ZeroTrust.ipynb once on Colab.
 
 ## Decisions (don't undo)
 - Permission only from facts; text, score, trust and model can only add caution.
@@ -61,6 +62,7 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 
 ### Last 15 commits
 
+- `d6874f9` 2026-12-08 23:37 Redesign the README around the broker, with demo, results and quick start
 - `1bba8d0` 2026-12-08 23:37 Move the organisers' sandbox guide to its own page
 - `8c6591a` 2026-12-08 23:37 Add README artwork: animated header, screenshots and a demo clip
 - `860769b` 2026-12-08 23:22 Remove internal planning documents and point references at what remains
@@ -75,11 +77,10 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 - `6e25ac9` 2026-12-08 22:29 Close gaps found by late probing: padded and re-encoded data, address carriers, parallel fragments, unrecordable arguments
 - `b043ac8` 2026-12-08 22:20 Restyle the playground and SOC dashboard in a cream palette
 - `5b74c6d` 2026-12-08 21:54 Correct two statements in the security report
-- `601a2bd` 2026-12-08 21:54 Add script that saves the Bronze proof for the submitted commit
 
 ### Uncommitted changes at refresh time
 
 ```
-M  README.md
+M  HANDOFF.md
 ```
 <!-- handoff:auto:end -->
