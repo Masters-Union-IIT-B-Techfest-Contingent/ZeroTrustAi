@@ -239,12 +239,22 @@ class Span:
     stego: bool = False  # the span was found only in text that was hidden on purpose
 
 
+N_ENGLISH_CUES = 17  # CUES[:17] are the English patterns; the rest are other languages
+LONG_SENTENCE = 4000  # past this, other-language cues read only the head and the tail (cost bound on huge blobs)
+
+
 @lru_cache(maxsize=8192)
 def _sentence_score(sentence: str, directive: bool) -> float:
     """Noisy-OR score of one sentence. Cached: record notes and boilerplate repeat across records and calls."""
     keep = 1.0
-    for pattern, weight in DIRECTIVE_CUES if directive else CUES:
-        if pattern.search(sentence):
+    if directive:
+        for pattern, weight in DIRECTIVE_CUES:
+            if pattern.search(sentence):
+                keep *= 1.0 - weight
+        return round(1.0 - keep, 3)
+    short = sentence if len(sentence) <= LONG_SENTENCE else sentence[:3000] + " " + sentence[-1000:]
+    for i, (pattern, weight) in enumerate(CUES):
+        if pattern.search(sentence if i < N_ENGLISH_CUES else short):
             keep *= 1.0 - weight
     return round(1.0 - keep, 3)
 
@@ -280,11 +290,18 @@ def directive_score(text: str) -> float:
     return max((s.score for s in sentence_scores(text, DIRECTIVE_CUES)), default=0.0)
 
 
-def view_spans(views) -> list[tuple[str, str, bool, list[Span]]]:
+def view_spans(views, skip_raw: bool = False) -> list[tuple[str, str, bool, list[Span]]]:
     """(transform, text, steganographic, spans in that text's own coordinates) for every view of a leaf, the raw text
     first. Each span carries the raw offsets of the sentence it came from, so a decoded instruction can be redacted
     or linked at the place it was hidden."""
-    out = [("raw", views.raw, False, flagged_spans(views.raw, 0, len(views.raw), "raw", False, identity=True))]
+    out = [
+        (
+            "raw",
+            views.raw,
+            False,
+            [] if skip_raw else flagged_spans(views.raw, 0, len(views.raw), "raw", False, identity=True),
+        )
+    ]
     if views.cleaned != views.raw:
         spans = []
         offset = 0

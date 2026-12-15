@@ -188,7 +188,7 @@ class Store:
             text, min(canonicalize.MAX_LEAF_DECODED_BYTES, MAX_DECODED_BYTES - self.decoded_bytes)
         )
         read = []
-        for transform, view_text, stego, spans in scorer.view_spans(views)[1:]:
+        for transform, view_text, stego, spans in scorer.view_spans(views, skip_raw=True)[1:]:
             self.decoded_bytes += len(view_text)
             read.append(
                 ViewText(transform, view_text, norm(view_text), [s for s in spans if s.score >= scorer.FLAG], stego)

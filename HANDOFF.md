@@ -79,12 +79,13 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 15 Dec 2026, 11:32 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 15 Dec 2026, 11:49 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `44fd716` 2026-12-15 23:32 Round 3 docs and handoff; stego value rule ignores bare words
 - `8059496` 2026-12-15 22:38 Merge fixes: stego needs a text-only value, lint, escapes for invisible characters, css template
 - `6d3c114` 2026-12-15 22:07 Merge branch 'r3-e' into round3-nexus-v3
 - `9393bab` 2026-12-15 22:06 Spec E: ordered off-loop audit writer, call telemetry, /healthz, compat fallback, slim privilege-dropping image
@@ -99,15 +100,11 @@ Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Tech
 - `76ae71e` 2026-12-08 23:44 Restyle the submission documents and diagram in the product palette
 - `8b6e12b` 2026-12-08 23:40 Note the final submitted commit in the handoff
 - `a624480` 2026-12-08 23:37 Update the handoff for the new README
-- `d6874f9` 2026-12-08 23:37 Redesign the README around the broker, with demo, results and quick start
 
 ### Uncommitted changes at refresh time
 
 ```
-M  HANDOFF.md
-M  README.md
-M  docs/IMPLEMENTATION_STATUS.md
-A  docs/ROUND3.md
-M  nexus_broker/dictation.py
+M  nexus_broker/provenance.py
+M  nexus_broker/scorer.py
 ```
 <!-- handoff:auto:end -->
