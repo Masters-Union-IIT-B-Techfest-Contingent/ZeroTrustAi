@@ -205,6 +205,8 @@ def _validate(data: object) -> dict:
     for cls, mode in (settings.get("fail_mode", {}).get("read", {}) or {}).items():
         if cls not in CLASS_ORDER or mode not in FAIL_MODES:
             raise PolicyError(f"fail_mode.read: bad entry {cls}: {mode}")
+    if (settings.get("decision") or {}).get("dictated_effect", "STEP_UP") not in ("STEP_UP", "BLOCK"):
+        raise PolicyError("settings.decision.dictated_effect must be STEP_UP or BLOCK")
     for tool, budget in (settings.get("budgets") or {}).items():
         if (
             not isinstance(budget, dict)

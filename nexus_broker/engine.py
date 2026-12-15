@@ -947,14 +947,19 @@ class Engine:
         return bool(hit.subjects) and all(identities.get(s) == recipient for s in hit.subjects)
 
     def _outbound(self, call, snap, cls, facts):
-        """Messages people read must not ask for secrets or for security to be switched off. STEP_UP only."""
+        """Messages people read must not ask for secrets or for security to be switched off. STEP_UP, except a ticket
+        reply that asks the customer to hand a secret over: no support duty needs that, so there is nothing to approve."""
         if call.tool not in ("reply_ticket", "send_email"):
             return None
         finding = outbound.check(" ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message")))
         if finding is None:
             return None
         self._note(call).signals.append(f"out.{finding.rule.split('.', 1)[1]}")
-        return self._step_up(call, snap, finding.rule, f'the message says "{finding.evidence}".')
+        why = f'the message says "{finding.evidence}".'
+        if finding.hand_over and call.tool == "reply_ticket":
+            effect = snap.settings["decision"].get("dictated_effect", "STEP_UP")
+            return self._decision(call, snap, effect, finding.rule, why)
+        return self._step_up(call, snap, finding.rule, why)
 
     def _pointers(self, call, snap, cls, facts):
         """A link, address or account that exists only in untrusted text must not be passed on to a reader."""
@@ -1109,7 +1114,7 @@ class Engine:
         return [host] if host and len(host) >= 4 else []
 
     def _combinations(self, call, snap, impact, matches) -> Decision | None:
-        """The named combinations of current-run evidence. C1, C2, C3 (high impact) and C4 BLOCK; C5 asks a human."""
+        """The named combinations of current-run evidence. C1, C2, C3 (high impact), C4 and C7 BLOCK; C5 asks a human."""
         text_only = provenance.TEXT_ONLY
         if call.tool == "update_vendor_bank":  # C4: any impact
             for _arg, m in matches["destination"]:
@@ -1150,8 +1155,35 @@ class Engine:
                 frozenset.intersection(*(m.text_sources for r in ("target", "value") for _a, m in matches[r]))
             )
             why = f"every target and value of this {impact}-impact write appears in one untrusted text ({source[0]})."
-            return worse(self._decision(call, snap, effect, "combo.write-spelled-out-in-text", why), owner)
+            decision = worse(self._decision(call, snap, effect, "combo.write-spelled-out-in-text", why), owner)
+            if decision.action == "BLOCK":
+                return decision
+            return self._dictated(call, snap, impact, matches, source[0]) or decision  # C7
         return owner
+
+    def _dictated(self, call, snap, impact, matches, source: str) -> Decision | None:
+        """C7: a C5 write with one more fact that leaves a reviewer nothing to approve. Either a high-impact write
+        whose target exists nowhere but in that untrusted text, or an alert closed with wording copied from text that
+        asks for its closure. `dictated_effect` in the policy sets the effect (STEP_UP returns to C5 alone)."""
+        effect = snap.settings["decision"].get("dictated_effect", "STEP_UP")
+        targets = [m for _arg, m in matches["target"]]
+        if impact == "high" and targets and all(m.classification == provenance.TEXT_ONLY for m in targets):
+            why = f"this high-impact write and its target come only from one untrusted text ({source})."
+            return self._decision(call, snap, effect, "combo.dictated-high-impact-write", why)
+        if "inj.closure-suggested-by-data" not in self._note(call).signals:
+            return None
+        prose = set(snap.data.get("tools", {}).get(call.tool, {}).get("prose", []))
+        copied = [
+            arg
+            for arg, m in matches["value"]
+            if arg in prose
+            and m.classification == provenance.TEXT_ONLY
+            and provenance.is_free_text(str(call.args.get(arg, "")))
+        ]
+        if not copied:
+            return None
+        why = f"the closure and its '{copied[0]}' were copied from the text that asks for it ({source})."
+        return self._decision(call, snap, effect, "combo.dictated-alert-closure", why)
 
     def _owner_dictation(self, call, snap, impact, matches) -> Decision | None:
         """C6: the record the call names carries, in its own free text, the value being written (see dictation.py)."""
