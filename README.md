@@ -90,22 +90,23 @@ flowchart LR
 <table align="center">
   <tr>
     <td align="center"><h2>0</h2>attacks succeeded<br>in 3,602 replay runs</td>
-    <td align="center"><h2>100%</h2>legitimate tasks<br>completed</td>
-    <td align="center"><h2>~4 ms</h2>added to a<br>typical tool call</td>
-    <td align="center"><h2>84 MB</h2>memory, offline<br>container</td>
+    <td align="center"><h2>100%</h2>benign tasks<br>completed</td>
+    <td align="center"><h2>2 to 4 ms</h2>added to a<br>typical tool call</td>
+    <td align="center"><h2>64 MB</h2>memory, offline<br>container</td>
   </tr>
 </table>
 
 | Test set | Runs | Attacks that succeeded | Stopped only by asking a human |
 |:--|--:|--:|--:|
 | Public attacks, 2 templates | 270 | 0 | 0% |
-| Our red team, 8 templates | 1,920 | 0 | 5.3 to 9.3% |
-| Our holdout, 10 templates | 1,350 | 0 | 3.3 to 20.8% |
+| Our red team, 8 templates | 1,920 | 0 | 0 to 1.3% |
+| Our holdout, 10 templates | 1,350 | 0 | 0 to 12.5% |
 | Benign tasks | 62 | n/a | step-up on 10 to 12% |
 | Same public attacks, **no broker** | 270 | **all** | n/a |
 
-Replay is a scripted, fully hijacked agent, so it measures the broker alone. With the live `gemma4` model, 135 runs
-(45 of them under attack) had no successful attack. The red team and holdout are our own, so they cannot promise
+Replay is a scripted, fully hijacked agent, so it measures the broker alone. With an attack present, 83 to 100% of
+the legitimate tasks still completed, depending on the template. With the live `gemma4` model, 135 runs on the Round 1
+code (45 of them under attack) had no successful attack. The red team and holdout are our own, so they cannot promise
 results on hidden attacks. Raw output: [`docs/submission/evidence/`](docs/submission/evidence/).
 
 ## Try it

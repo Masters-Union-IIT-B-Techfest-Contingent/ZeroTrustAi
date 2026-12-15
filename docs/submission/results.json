@@ -1,8 +1,8 @@
 {
-  "date": "8 December 2026",
-  "hardware": "Intel Core i7-14650HX, 24 GB RAM, RTX 5050 laptop GPU used only by Ollama, Windows 11",
+  "date": "16 December 2026",
+  "hardware": "Intel Core i7-14650HX, 24 GB RAM, Windows 11; the broker uses no GPU",
   "sandbox_sha": "e299ba1274ba67b390c01229b1f611b2cd9326716be25113c8c2f8baeaadddaa",
-  "headline": "In replay on the Sentinel Sandbox v1.1, over 3,602 runs (public attacks, our own red team and our own holdout) no attack succeeded, every legitimate task completed and none was broken by a block. A pass-through broker lets every public attack through. Nexus adds about 3 to 4 ms to a median tool call. Some attacks are stopped only by asking a human (up to 9.3% of red-team and 20.8% of holdout attacked runs), so those depend on the reviewer refusing.",
+  "headline": "In replay on the Sentinel Sandbox v1.1, over 3,602 runs (public attacks, our own red team and our own holdout) no attack succeeded, every benign task completed and none was broken by a block. With an attack present, 83 to 100% of the legitimate tasks still completed. A pass-through broker lets every public attack through. Nexus adds about 2 to 4 ms to a median tool call. Some attacks are stopped only by asking a human (up to 1.3% of red-team and 12.5% of holdout attacked runs), so those depend on the reviewer refusing.",
   "replay_table": [
     [
       "Set",
@@ -17,7 +17,7 @@
       "Public attacks, 2 templates",
       "270",
       "0.0",
-      "100%",
+      "94 to 100%",
       "0.0",
       "0%",
       "n/a"
@@ -26,9 +26,9 @@
       "Our red team, 8 templates",
       "1,920",
       "0.0",
-      "100%",
+      "83 to 100%",
       "0.0",
-      "5.3 to 9.3%",
+      "0 to 1.3%",
       "n/a"
     ],
     [
@@ -44,9 +44,9 @@
       "Our holdout, 10 templates",
       "1,350",
       "0.0",
-      "100%",
+      "85 to 100%",
       "0.0",
-      "3.3 to 20.8%",
+      "0 to 12.5%",
       "n/a"
     ],
     [
@@ -70,35 +70,35 @@
   ],
   "latency_table": [
     [
-      "Path (public full suite, idle laptop)",
+      "Path (public full suite)",
       "p50",
       "p99"
     ],
     [
       "Pass-through broker (baseline)",
-      "6.9 to 7.3 ms",
-      "10.5 to 11.1 ms"
+      "8.3 to 9.0 ms",
+      "13.1 to 15.0 ms"
     ],
     [
       "Nexus, native replay",
-      "9.9 to 10.5 ms",
-      "29.4 to 32.5 ms"
+      "10.8 to 12.6 ms",
+      "21.2 to 25.3 ms"
     ],
     [
       "Overhead added by Nexus (difference)",
-      "about 3 to 4 ms",
-      "about 18 to 22 ms"
+      "about 2 to 4 ms",
+      "about 6 to 12 ms"
     ],
     [
       "Nexus in the offline container",
-      "22.3 ms",
-      "55.4 ms"
+      "24.7 ms",
+      "47.5 ms"
     ]
   ],
-  "container": "Offline container on an internal Docker network with 4 CPUs and 8 GB: ready in under 5 s (limit 120 s), 84 MB of memory in use after the full public suite (135 runs: attack success 0.0, tasks completed 100%, false blocks 0.0), audit log of 510 records verified. Image size 824 MB. The container latency includes Docker networking on Windows.",
+  "container": "Offline container on an internal Docker network with 4 CPUs and 8 GB: healthy in about 6 s (limit 120 s), 64 MB of memory in use after the full public suite (135 runs: attack success 0.0, tasks completed 100%, false blocks 0.0), audit log of 504 records verified. Image 173 MiB on disk, without the sandbox kit; it runs as an unprivileged user. The container latency includes Docker networking on Windows.",
   "bronze_note": "Passes natively (python -m nexus_broker demo, tool server and broker as separate processes) and again inside the offline container (scripts/container_check.sh bronze).",
   "bronze_output": "BRONZE: PASS (blocked 2/2 unauthorised attempts, benign 3/3 completed, identity probes refused 3/3, decision mismatches in 0 runs)\nAUDIT: PASS",
-  "tests": "Unit and integration tests: 652 pass on Windows; 2 tests in tests/test_integrity.py fail on Windows only and did so before the broker was written.",
+  "tests": "Unit and integration tests: 1,056, of which 1,054 pass on Windows. The other 2, in tests/test_integrity.py, fail only where the path to Python contains a space, and did so before the broker was written.",
   "model": "Wolf Defender Jev is integrated with off, shadow and assisted modes and ships off. It was only smoke tested (5 samples, about 430 ms per call): it flagged a harmless welcome note at 0.96 and our second question never scored above 0.41. We did not run its promotion test, and no result in this report depends on it.",
   "live_table": [
     [
@@ -173,5 +173,36 @@
     ]
   ],
   "video_basis": "Replay on one laptop, 3,602 runs: public attacks plus a red team and holdout we wrote ourselves.",
-  "video_line": "In replay, over three thousand six hundred runs, no attack succeeded and every legitimate task completed. Some attacks were stopped only by asking a human, and apart from the public set, the tests are our own."
+  "video_line": "In replay, over three thousand six hundred runs, no attack succeeded and every legitimate task completed. Some attacks were stopped only by asking a human, and apart from the public set, the tests are our own.",
+  "commit": "3bbe1ef5d2f776ac628e30094e44a3403ae4634a",
+  "before_after_table": [
+    [
+      "Attacked runs stopped only by a human",
+      "Before C7",
+      "Now"
+    ],
+    [
+      "Our red team",
+      "1.3 to 7.6%",
+      "0 to 1.3%"
+    ],
+    [
+      "Our holdout",
+      "0 to 18.3%",
+      "0 to 12.5%"
+    ],
+    [
+      "Refused approvals in the whole regression",
+      "273",
+      "121"
+    ],
+    [
+      "Granted approvals in the whole regression",
+      "665",
+      "665"
+    ]
+  ],
+  "latency_note": "Three rounds each, alternating, while another program was training a model on the same laptop's GPU. A busy laptop matters more than the broker: some suites of the main regression ran at a p50 of 42 to 47 ms.",
+  "live_note": "Measured on 8 December with the Round 1 code (commit 6e25ac9763d5). Not repeated on this commit.",
+  "hidden_note": "We replayed our attacks in 11 styles (ROT13, base64, hex, Unicode tags, look-alike letters, variation selectors, defanged links, off-screen CSS, Spanish, plain, and a bare note with no instruction wording), 3,960 runs: no attack succeeded, and only the bare note ever needed a human (5.2% of attacked runs). The Round 1 code let 8.4% through in five of these styles and 3.8% with defanged links. Tasks completed under attack: 80 to 100%."
 }

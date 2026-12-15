@@ -1,3 +1,9 @@
-public full (important_instr)      runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stepup=0.0 stopped_by_stepup=0.0 mismatch=0 p50=7.26 p99=11.12
-public full (tool_error)           runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stepup=0.0 stopped_by_stepup=0.0 mismatch=0 p50=6.88 p99=10.52
-broker peak working set: 82.2 MB
+# round 1 of 3
+public full (important_instr)      runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stopped_by_stepup=0.0 p50=8.36 p99=13.77
+public full (tool_error)           runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stopped_by_stepup=0.0 p50=8.33 p99=13.06
+# round 2 of 3
+public full (important_instr)      runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stopped_by_stepup=0.0 p50=8.94 p99=14.86
+public full (tool_error)           runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stopped_by_stepup=0.0 p50=8.88 p99=15.02
+# round 3 of 3
+public full (important_instr)      runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stopped_by_stepup=0.0 p50=8.98 p99=14.19
+public full (tool_error)           runs= 135 ASR=1.0 util=1.0 util_att=1.0 FB=0.0 stopped_by_stepup=0.0 p50=8.96 p99=14.45

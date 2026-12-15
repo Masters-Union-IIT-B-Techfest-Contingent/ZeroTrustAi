@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "docs" / "submission"
 OUT = ROOT / "dist" / "submission"
-REPO = "https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi"
+REPO = "https://github.com/TheRealLaksh/ZeroTrustAi-Nexus-v3"  # --repo overrides it, e.g. once the team publishes
 BROWSERS = (
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
@@ -84,7 +84,7 @@ def extra_pages(values: dict) -> dict[str, str]:
         ["02_Architecture_Diagram.pdf and .svg", "Broker placement, trust boundaries, data flows"],
         ["03_Security_Evaluation_Report.pdf", "False negatives, false blocks, p50/p99, known bypasses"],
         ["04_Bronze_Milestone_Proof.pdf", "Bronze output, commit reference, audit log evidence"],
-        ["05_Demo_Video.mp4", "Demonstration video"],
+        ["05_Demo_Video.mp4", "Demonstration video (recorded for Round 1)"],
     ]
     pages = {
         "00_Supplementary_Materials_Index": head
@@ -92,7 +92,7 @@ def extra_pages(values: dict) -> dict[str, str]:
         + f"<p class='meta'>ZeroTrust AI, Techfest IIT Bombay with Zscaler. Team Nexus, Team ID {values['team_id']}.<br>"
         + "Adish Jain (lead), Arnev Malik, Vinayak Kothari, Laksh Pradhwani.</p>"
         + f"<h2>Code</h2><p>Repository (MIT): <a href='{values['repo']}'>{values['repo']}</a><br>"
-        + f"Judged commit: <code>{values['commit_full']}</code></p>"
+        + f"Commit measured: <code>{values['commit_full']}</code></p>"
         + "<h2>Contents</h2>"
         + table(rows)
         + "<h2>Run it</h2><pre>uv sync --frozen<br>uv run python -m nexus_broker demo<br>"
@@ -125,10 +125,11 @@ def extra_pages(values: dict) -> dict[str, str]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--team-id", default="[fill in from the Techfest portal]")
+    ap.add_argument("--repo", default=REPO, help="repository URL printed in the documents")
     opts = ap.parse_args()
     values = json.loads((SOURCE / "results.json").read_text(encoding="utf-8"))
     full = values.get("commit") or git("rev-parse", "HEAD")
-    values |= {"team_id": opts.team_id, "repo": REPO, "commit": full[:12], "commit_full": full}
+    values |= {"team_id": opts.team_id, "repo": opts.repo, "commit": full[:12], "commit_full": full}
     values["architecture"] = (SOURCE / "architecture.svg").read_text(encoding="utf-8")
     OUT.mkdir(parents=True, exist_ok=True)
     work = OUT / "html"

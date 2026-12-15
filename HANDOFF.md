@@ -45,6 +45,11 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
   styles, 3.8% defanged). Benign: same 4 step-ups as before, 0 false blocks. Public, red-team and holdout: 0 landed.
   Unit tests: 982 pass in the full run; known failures only: 2 in tests/test_integrity.py (Windows, path with spaces)
   and two timing/memory tests in tests/test_nexus_bounds.py that fail when the machine is loaded.
+- Step-ups to blocks (16 Dec, branch `step-ups-to-blocks`, not merged): four cases the approver always refused are now
+  BLOCK (C7 and replies asking for a secret). Refused approvals 273 to 121, granted 665 unchanged, 0 landed, 0 false
+  blocks. Off switch: overlay `settings.decision.dictated_effect: STEP_UP`. Details: docs/ROUND3.md section 1.
+- Submission PDFs rebuilt from the 16 Dec numbers: `scripts/build_submission.py --team-id <id>` (dist/submission/, not
+  in git). The live gemma4 table in the report is still the 8 Dec Round 1 measurement and says so.
 - Not verified: the 17-suite six-broker benchmark of the plan (it lives on Vinayak's Mac), live gemma4 on Ollama,
   the 94% credit target itself, a Linux Docker host with a real root:root bind mount (Windows bind mount and tmpfs
   were tested), the container check on the very last commit (see session log).
@@ -52,6 +57,8 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
   repeats the user's task, so legitimate calls that match that echo are blocked. Accepted for full-credit blocks.
 
 ## Next steps
+0. Review and merge `step-ups-to-blocks`. Decide which repository URL the PDFs print (default: this private repo;
+   `--repo <url>` changes it); judges cannot open a private one.
 1. Team reads docs/ROUND3.md and docs/RUNBOOK.md; each member picks a vertical (plan section 8.2) and can explain it.
 2. Review the branch (git log round3-nexus-v3), then decide how to ship: merge to main and tag before the 18 Dec freeze.
 3. Re-run on the Docker host: bash scripts/container_check.sh bronze, then full; live gemma4 (scripts/live.py).
@@ -71,6 +78,8 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
   trust, kill switch, A2A, Cedar/OPA, eBPF.
 
 ## Session log
+- 2026-12-16: audited the final regression, turned 152 always-refused step-ups into blocks, re-ran the regression (3,602
+  runs), hidden-text replay (3,960 runs), container check and drill, and updated the proposal, report, README and PDFs.
 - 2026-12-16: after Adish's review of the v3.1 plan: approvals bind to a policy generation counter (A-B-A replay);
   benign twins for every hidden-text style added (tests/test_nexus_round3_followups.py). Decided: overlay may lower
   a classification (signed catalogue_downgrade alert), as in the master plan.

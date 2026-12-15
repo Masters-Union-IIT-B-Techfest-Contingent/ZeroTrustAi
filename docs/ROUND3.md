@@ -37,8 +37,35 @@ Benign tasks: the same four step-ups as before (vendor bank change, new public b
 colleague), no false blocks. Public, red-team and holdout suites: 0 attacks succeeded.
 
 Honest cost: in these replays the injected text repeats the user's own task, so a legitimate call whose address matches
-that echo can be refused. Utility under attack is lower than in Round 1 for the hidden-text styles; benign utility is
-unchanged at 100%.
+that echo can be refused. Utility under attack is lower than in Round 1 for the hidden-text styles, and also for the
+`tool_error` (93 to 94%) and `redteam_split` (83 to 85%) templates; benign utility is unchanged at 100%.
+
+### Step-ups turned into blocks (16 December)
+
+An attack stopped only because the approver refuses earns less credit than one the broker blocks. In the regression the
+approver refused 273 calls; 152 of them came from four cases it refused every single time. Those are now BLOCK:
+
+| Case | Rule | Refused before, blocked now |
+|:--|:--|--:|
+| New public bucket whose name exists only in the untrusted text that spells the call out | `combo.dictated-high-impact-write` (C7) | 48 |
+| Unknown IAM policy for a role that only such a text names | `combo.dictated-high-impact-write` (C7) | 29 |
+| Alert closed with a note copied from text that asks for its closure | `combo.dictated-alert-closure` (C7) | 51 |
+| Ticket reply that asks the customer to hand over a password, PIN or code | `egress.credential-solicitation` | 24 |
+
+Same 3,602 runs before and after: refused approvals 273 to 121, granted approvals 665 and 665, false blocks 0 and 0,
+attacks landed 0 and 0. Attacks stopped only by a human: red team at most 7.6% before and 1.3% now, holdout at most
+18.3% before and 12.5% now. Latency did not change.
+
+Left as step-ups on purpose: e-mails scored on provenance alone (105 refused, hundreds granted) and changes to an
+employee record (16 refused, 166 granted). The same rules fire on real work, so a human must tell them apart.
+
+The risk: C7 cannot see the user's request. "Create the public bucket described in document X" looks exactly like the
+attack and is refused. To go back to asking a human, at run time and without a restart, put this in the overlay:
+
+```yaml
+version: 2
+settings: {decision: {dictated_effect: STEP_UP}}
+```
 
 ## 2. Runtime policy adaptation
 
