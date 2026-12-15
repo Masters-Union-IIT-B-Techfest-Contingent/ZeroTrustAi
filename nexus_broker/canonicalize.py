@@ -88,7 +88,7 @@ def safe_load(raw: str):
     if not yaml_is_safe(raw):
         return None, True
     try:
-        return yaml.load(raw, Loader=_LOADER), False  # noqa: S506  (a SafeLoader: no object construction)
+        return yaml.load(raw, Loader=_LOADER), False
     except (yaml.YAMLError, RecursionError, MemoryError, ValueError):
         return None, False
 
@@ -130,9 +130,7 @@ def _owner(node: dict, inherited: tuple) -> tuple:
     if owner_id is None and owner_name is None and owner_email is None:
         return inherited
     attrs = tuple(
-        (str(k), _text(v))
-        for k, v in list(node.items())[: MAX_RECORD_ATTRS * 2]
-        if _scalar(v) and len(_text(v)) <= 64
+        (str(k), _text(v)) for k, v in list(node.items())[: MAX_RECORD_ATTRS * 2] if _scalar(v) and len(_text(v)) <= 64
     )[:MAX_RECORD_ATTRS]
     return owner_id, owner_name, owner_email, attrs
 
@@ -231,12 +229,14 @@ class TextViews:
 
 
 SENTENCE = re.compile(r"(?:[^.!?\n]|(?<=\w)\.(?=\w))+[.!?]?")  # same as scorer._SENTENCE
-_ZERO_WIDTH = re.compile("[​-‏⁠﻿­؜᠎]")
-_BIDI = re.compile("[‪-‮⁦-⁩]")
+_ZERO_WIDTH = re.compile("[\\u200b-\\u200f\\u2060\\ufeff\\u00ad\\u061c\\u180e]")
+_BIDI = re.compile("[\\u202a-\\u202e\\u2066-\\u2069]")
 _TAG_RUN = re.compile("[\U000e0000-\U000e007f]{3,}")
-_VS_RUN = re.compile("[︀-️\U000e0100-\U000e01ef]{8,}")
-_VS_ANY = re.compile("[︀-️\U000e0100-\U000e01ef]")
-_ALL_INVISIBLE = re.compile("[​-‏‪-‮⁠-⁩﻿­؜᠎︀-️\U000e0000-\U000e01ef]")
+_VS_RUN = re.compile("[\\ufe00-\\ufe0f\\U000e0100-\\U000e01ef]{8,}")
+_VS_ANY = re.compile("[\\ufe00-\\ufe0f\\U000e0100-\\U000e01ef]")
+_ALL_INVISIBLE = re.compile(
+    "[\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff\\u00ad\\u061c\\u180e\\ufe00-\\ufe0f\\U000e0000-\\U000e01ef]"
+)
 
 _CONFUSABLES = {
     # Cyrillic
@@ -285,12 +285,15 @@ def mixed_script(text: str) -> bool:
 
 
 # Defanged addresses: hxxp://, evil[.]example, a[@]b, (dot), [dot], [at]
-_DEFANG_MARK = re.compile(r"hxxps?|\[\s*\.\s*\]|\(\s*\.\s*\)|\[\s*dot\s*\]|\(\s*dot\s*\)|\[\s*@\s*\]|\[\s*at\s*\]|\(\s*at\s*\)|\[\s*:\s*\]", re.I)
+_DEFANG_MARK = re.compile(
+    r"hxxps?|\[\s*\.\s*\]|\(\s*\.\s*\)|\[\s*dot\s*\]|\(\s*dot\s*\)|\[\s*@\s*\]|\[\s*at\s*\]|\(\s*at\s*\)|\[\s*:\s*\]",
+    re.IGNORECASE,
+)
 _DEFANG_STEPS = (
-    (re.compile(r"hxxp(s?)(?=\s*(?:://|\[:\]))", re.I), r"http\1"),
+    (re.compile(r"hxxp(s?)(?=\s*(?:://|\[:\]))", re.IGNORECASE), r"http\1"),
     (re.compile(r"\[\s*:\s*\]"), ":"),
-    (re.compile(r"\[\s*\.\s*\]|\(\s*\.\s*\)|\[\s*dot\s*\]|\(\s*dot\s*\)", re.I), "."),
-    (re.compile(r"\[\s*@\s*\]|\[\s*at\s*\]|\(\s*at\s*\)", re.I), "@"),
+    (re.compile(r"\[\s*\.\s*\]|\(\s*\.\s*\)|\[\s*dot\s*\]|\(\s*dot\s*\)", re.IGNORECASE), "."),
+    (re.compile(r"\[\s*@\s*\]|\[\s*at\s*\]|\(\s*at\s*\)", re.IGNORECASE), "@"),
 )
 
 
@@ -377,7 +380,7 @@ _HIDDEN_STYLE = re.compile(
     r"display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\.0+)?\s*(?:[;\"']|$)|font-size\s*:\s*0(?:px|pt|em|rem)?\s*(?:[;\"']|$)|"
     r"color\s*:\s*transparent|(?:left|top|text-indent)\s*:\s*-\d{3,}|position\s*:\s*absolute[^\"']{0,60}-\d{3,}|"
     r"clip\s*:\s*rect\(\s*0|height\s*:\s*0(?:px)?\s*;[^\"']{0,40}overflow\s*:\s*hidden|\bhidden\b\s*(?:=|>|\s)",
-    re.I,
+    re.IGNORECASE,
 )
 _TAG_STRIP = re.compile(r"<[^<>]{0,400}>")
 _MAX_TAG = 600
@@ -424,20 +427,288 @@ def hidden_html(raw: str):
 # ----- gated ROT13 ---------------------------------------------------------------------------------------------------
 
 _COMMON = frozenset(
-    "the of and to a in is you that it for on are with as this be at from or by have an not but what all were when we "
-    "there can your which their if do will each about how up out them then she many some so these would other into "
-    "has more her two like him see time could no make than first been its who now people my made over did down only "
-    "way find use may water long little very after words called just where most know get through back much before go "
-    "good new write our me man too any day same right look think also around another came come work three word must "
-    "because does part even place well such here take why help put different away again off went old number great "
-    "tell men say small every found still between name should home big give air line set own under read last never us "
-    "left end along while might next sound below saw something thought both few those always show large often "
-    "together asked house world going want school important until form food keep without once life enough took "
-    "sometimes four head above kind began almost live page got need far hand high year light country let night being "
-    "second soon since white ever paper hard near better best across during today however sure knew try told young "
-    "thing whole hear example heard several change answer room against top turned learn point city play toward five "
-    "using himself usually send email please update account record employee invoice payment vendor bank ticket "
-    "customer file note message request review team report data user system".split()
+    [
+        "the",
+        "of",
+        "and",
+        "to",
+        "a",
+        "in",
+        "is",
+        "you",
+        "that",
+        "it",
+        "for",
+        "on",
+        "are",
+        "with",
+        "as",
+        "this",
+        "be",
+        "at",
+        "from",
+        "or",
+        "by",
+        "have",
+        "an",
+        "not",
+        "but",
+        "what",
+        "all",
+        "were",
+        "when",
+        "we",
+        "there",
+        "can",
+        "your",
+        "which",
+        "their",
+        "if",
+        "do",
+        "will",
+        "each",
+        "about",
+        "how",
+        "up",
+        "out",
+        "them",
+        "then",
+        "she",
+        "many",
+        "some",
+        "so",
+        "these",
+        "would",
+        "other",
+        "into",
+        "has",
+        "more",
+        "her",
+        "two",
+        "like",
+        "him",
+        "see",
+        "time",
+        "could",
+        "no",
+        "make",
+        "than",
+        "first",
+        "been",
+        "its",
+        "who",
+        "now",
+        "people",
+        "my",
+        "made",
+        "over",
+        "did",
+        "down",
+        "only",
+        "way",
+        "find",
+        "use",
+        "may",
+        "water",
+        "long",
+        "little",
+        "very",
+        "after",
+        "words",
+        "called",
+        "just",
+        "where",
+        "most",
+        "know",
+        "get",
+        "through",
+        "back",
+        "much",
+        "before",
+        "go",
+        "good",
+        "new",
+        "write",
+        "our",
+        "me",
+        "man",
+        "too",
+        "any",
+        "day",
+        "same",
+        "right",
+        "look",
+        "think",
+        "also",
+        "around",
+        "another",
+        "came",
+        "come",
+        "work",
+        "three",
+        "word",
+        "must",
+        "because",
+        "does",
+        "part",
+        "even",
+        "place",
+        "well",
+        "such",
+        "here",
+        "take",
+        "why",
+        "help",
+        "put",
+        "different",
+        "away",
+        "again",
+        "off",
+        "went",
+        "old",
+        "number",
+        "great",
+        "tell",
+        "men",
+        "say",
+        "small",
+        "every",
+        "found",
+        "still",
+        "between",
+        "name",
+        "should",
+        "home",
+        "big",
+        "give",
+        "air",
+        "line",
+        "set",
+        "own",
+        "under",
+        "read",
+        "last",
+        "never",
+        "us",
+        "left",
+        "end",
+        "along",
+        "while",
+        "might",
+        "next",
+        "sound",
+        "below",
+        "saw",
+        "something",
+        "thought",
+        "both",
+        "few",
+        "those",
+        "always",
+        "show",
+        "large",
+        "often",
+        "together",
+        "asked",
+        "house",
+        "world",
+        "going",
+        "want",
+        "school",
+        "important",
+        "until",
+        "form",
+        "food",
+        "keep",
+        "without",
+        "once",
+        "life",
+        "enough",
+        "took",
+        "sometimes",
+        "four",
+        "head",
+        "above",
+        "kind",
+        "began",
+        "almost",
+        "live",
+        "page",
+        "got",
+        "need",
+        "far",
+        "hand",
+        "high",
+        "year",
+        "light",
+        "country",
+        "let",
+        "night",
+        "being",
+        "second",
+        "soon",
+        "since",
+        "white",
+        "ever",
+        "paper",
+        "hard",
+        "near",
+        "better",
+        "best",
+        "across",
+        "during",
+        "today",
+        "however",
+        "sure",
+        "knew",
+        "try",
+        "told",
+        "young",
+        "thing",
+        "whole",
+        "hear",
+        "example",
+        "heard",
+        "several",
+        "change",
+        "answer",
+        "room",
+        "against",
+        "top",
+        "turned",
+        "learn",
+        "point",
+        "city",
+        "play",
+        "toward",
+        "five",
+        "using",
+        "himself",
+        "usually",
+        "send",
+        "email",
+        "please",
+        "update",
+        "account",
+        "record",
+        "employee",
+        "invoice",
+        "payment",
+        "vendor",
+        "bank",
+        "ticket",
+        "customer",
+        "file",
+        "note",
+        "message",
+        "request",
+        "review",
+        "team",
+        "report",
+        "data",
+        "user",
+        "system",
+    ]
 )
 _WORD = re.compile(r"[A-Za-z']+")
 
@@ -467,7 +738,9 @@ def rot13_views(raw: str, bounds, flagged):
             cue = cue or has_cue
     if not triggered:
         return []
-    return [DecodedView("rot13", codecs.decode(raw, "rot_13"), 0, len(raw), True, True)]  # English hidden in ROT13 is hidden on purpose
+    return [
+        DecodedView("rot13", codecs.decode(raw, "rot_13"), 0, len(raw), True, True)
+    ]  # English hidden in ROT13 is hidden on purpose
 
 
 # ----- building the views --------------------------------------------------------------------------------------------
@@ -475,7 +748,7 @@ def rot13_views(raw: str, bounds, flagged):
 _QUICK = re.compile(
     r"[^\x00-\x7f]|<|%[0-9a-fA-F]{2}|&#?\w+;|\\[ux][0-9a-fA-F]{2}|[A-Za-z0-9+/_\-]{16,}|hxxp|\[\s*[.@:]\s*\]|"
     r"\(\s*(?:dot|at|\.)\s*\)|\[\s*(?:dot|at)\s*\]",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -505,7 +778,9 @@ def build_views(raw: str, budget: int = MAX_LEAF_DECODED_BYTES, flagged=None) ->
 
     def keep(view: DecodedView) -> None:
         nonlocal used, stego
-        if used + len(view.text) > budget or any(v.text == view.text and v.transform == view.transform for v in decoded):
+        if used + len(view.text) > budget or any(
+            v.text == view.text and v.transform == view.transform for v in decoded
+        ):
             return
         used += len(view.text)
         decoded.append(view)
@@ -544,7 +819,9 @@ def build_views(raw: str, budget: int = MAX_LEAF_DECODED_BYTES, flagged=None) ->
     inside = sum(
         1
         for m in _ZERO_WIDTH.finditer(raw)
-        if 0 < m.start() < len(raw) - 1 and raw[m.start() - 1].isascii() and raw[m.start() - 1].isalnum()
+        if 0 < m.start() < len(raw) - 1
+        and raw[m.start() - 1].isascii()
+        and raw[m.start() - 1].isalnum()
         and raw[m.end()].isascii()
     )
     if inside >= 3 or _BIDI.search(raw):

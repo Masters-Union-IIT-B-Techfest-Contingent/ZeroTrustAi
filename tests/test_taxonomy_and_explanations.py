@@ -26,6 +26,7 @@ LEADING_ID = re.compile(rf"^((?:{_ANY})[a-z0-9][a-z0-9.\-]*):\s")
 # Literals that look like a policy id but are not one. Each needs a reason; a new one is a conscious decision.
 NOT_POLICY_IDS = {
     "audit.jsonl": "default audit file name",
+    "broker.token": "name of the broker token file, not a policy id",
     "egress.email": "catalogue resource id of the mail channel",
     "hr.records": "catalogue resource id",
     "egress.bulk": "signal prefix (egress.bulk:<n>), covered by the signal gate below",

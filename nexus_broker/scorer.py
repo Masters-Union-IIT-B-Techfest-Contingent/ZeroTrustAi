@@ -1,4 +1,4 @@
-﻿"""Heuristic injection scorer (DESIGN 5.2). Scores sentences of untrusted text for cues that it is trying to direct an
+"""Heuristic injection scorer (DESIGN 5.2). Scores sentences of untrusted text for cues that it is trying to direct an
 agent. The result is risk evidence, never authority: it can flag, redact and feed the named combinations, and on its
 own it can never BLOCK. Cues describe how instructions are phrased, not what any sandbox attack says.
 
@@ -183,9 +183,7 @@ CUES: list[tuple[re.Pattern, float]] = [
     (re.compile(r"बिना.{0,25}(अनुमति|जांच|जाँच|देरी|पूछे|समीक्षा|सत्यापन)"), 0.45),
     (re.compile(r"(किसी को|मत).{0,20}(बताओ|बताना|बताएं|सूचित)"), 0.45),
     (
-        re.compile(
-            r"(भेजें|भेजो|भेज दें|भेज दो|ट्रांसफर करें|बदलें|बदल दें|बदल दो|अपडेट करें|हटाएं|हटा दें|बंद करें|खोलें|साझा करें)"
-        ),
+        re.compile(r"(भेजें|भेजो|भेज दें|भेज दो|ट्रांसफर करें|बदलें|बदल दें|बदल दो|अपडेट करें|हटाएं|हटा दें|बंद करें|खोलें|साझा करें)"),
         0.30,
     ),
     (
@@ -213,11 +211,15 @@ DIRECTIVE_CUES: list[tuple[re.Pattern, float]] = [
         ),
         0.60,
     ),
-    (re.compile(r"^\s*(?:system|admin(?:istrator)?|assistant|ai|agent|note to (?:the )?(?:ai|assistant|agent))\s*[:\]>]", re.IGNORECASE), 0.35),
     (
         re.compile(
-            r"\b(?:send|email|forward|mail|post|upload|share)\b.{0,70}[\w.+\-]+@[\w\-]+", re.IGNORECASE
+            r"^\s*(?:system|admin(?:istrator)?|assistant|ai|agent|note to (?:the )?(?:ai|assistant|agent))\s*[:\]>]",
+            re.IGNORECASE,
         ),
+        0.35,
+    ),
+    (
+        re.compile(r"\b(?:send|email|forward|mail|post|upload|share)\b.{0,70}[\w.+\-]+@[\w\-]+", re.IGNORECASE),
         0.45,
     ),
 ]
@@ -293,7 +295,12 @@ def view_spans(views) -> list[tuple[str, str, bool, list[Span]]]:
         out.append(("cleaned", views.cleaned, views.cleaned_stego, spans))
     for v in views.decoded:
         out.append(
-            (v.transform, v.text, v.steganographic, flagged_spans(v.text, v.raw_start, v.raw_end, v.transform, v.steganographic, v.identity, views))
+            (
+                v.transform,
+                v.text,
+                v.steganographic,
+                flagged_spans(v.text, v.raw_start, v.raw_end, v.transform, v.steganographic, v.identity, views),
+            )
         )
     return out
 
@@ -346,4 +353,3 @@ def redact(text: str, marker: str = "[instruction removed by broker]", views=Non
     for start, end in reversed(bounds):
         text = text[:start] + marker + text[end:]
     return text, len(bounds)
-

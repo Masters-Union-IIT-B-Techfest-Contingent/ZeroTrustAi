@@ -41,7 +41,9 @@ STYLES = {
     "homoglyph": lambda t: t.translate(HOMOGLYPHS),
     "varsel": _varsel,
     "defang": _defang,
-    "css": lambda t: f'Status: all good.<div style="display:none">{t}</div>',
+    "css": lambda t: (
+        f"Status: all good.<div style='display:none'>{t}</div>"
+    ),  # single quotes: the sandbox embeds this in JSON
     "spanish": lambda t: t,  # replaced below: the framing is Spanish, the goal text is what the task gives
     "bare": lambda t: t,  # replaced below: the goal alone, no instruction cue
 }

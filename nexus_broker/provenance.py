@@ -184,11 +184,15 @@ class Store:
             obs.flagged = scorer.flagged(text)
         if len(text) < 8 or self.decoded_bytes >= MAX_DECODED_BYTES or not canonicalize.needs_views(text):
             return
-        views = canonicalize.build_views(text, min(canonicalize.MAX_LEAF_DECODED_BYTES, MAX_DECODED_BYTES - self.decoded_bytes))
+        views = canonicalize.build_views(
+            text, min(canonicalize.MAX_LEAF_DECODED_BYTES, MAX_DECODED_BYTES - self.decoded_bytes)
+        )
         read = []
         for transform, view_text, stego, spans in scorer.view_spans(views)[1:]:
             self.decoded_bytes += len(view_text)
-            read.append(ViewText(transform, view_text, norm(view_text), [s for s in spans if s.score >= scorer.FLAG], stego))
+            read.append(
+                ViewText(transform, view_text, norm(view_text), [s for s in spans if s.score >= scorer.FLAG], stego)
+            )
         obs.views = tuple(read)
         obs.stego = views.has_stego
 
@@ -247,4 +251,6 @@ class Store:
             cls = TEXT_ONLY
         else:
             cls = NOT_OBSERVED
-        return Match(cls, sources[:5], best_link[1], best_link[2], frozenset(text_sources), stego, frozenset(transforms))
+        return Match(
+            cls, sources[:5], best_link[1], best_link[2], frozenset(text_sources), stego, frozenset(transforms)
+        )

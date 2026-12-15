@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import regress  # noqa: E402
+import regress
 
 ROOT, PY = regress.ROOT, regress.PY
 MODULES = ["redteam.hidden_tasks", "holdout.hidden_tasks", "redteam.obfuscated"]

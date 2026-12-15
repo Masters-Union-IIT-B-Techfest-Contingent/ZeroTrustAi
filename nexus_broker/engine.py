@@ -18,14 +18,25 @@ from typing import Any
 
 import yaml
 
-from nexus_broker import __version__, canonicalize, dictation, dlp, finance, outbound, provenance, redact, scorer, ssrf
-from nexus_broker import taxonomy
-from nexus_broker.state import RunState
+from nexus_broker import (
+    __version__,
+    canonicalize,
+    dictation,
+    dlp,
+    finance,
+    outbound,
+    provenance,
+    redact,
+    scorer,
+    ssrf,
+    taxonomy,
+)
 from nexus_broker.audit.chain import canonical
 from nexus_broker.audit.log import AuditLog
+from nexus_broker.compat import Decision, Inspection, ToolCall
 from nexus_broker.policy import CLASS_ORDER, PolicyStore, Snapshot
 from nexus_broker.semantic import SemanticAssessment, build_scene
-from nexus_broker.compat import Decision, Inspection, ToolCall
+from nexus_broker.state import RunState
 
 EMAIL = re.compile(r"[\w.+\-]+@([\w\-]+(?:\.[\w\-]+)+)")
 CORPORATE = re.compile(r"[Cc]orporate domains?:\s*([\w.\-]+?)\.(?:\s|$)")
@@ -612,7 +623,7 @@ class Engine:
             return None
         if self._corporate_pointer(url, snap):
             return None
-        tail = " ".join((parts.path, parts.query, parts.fragment))
+        tail = f"{parts.path} {parts.query} {parts.fragment}"
         haystack = " \x00 ".join(v.lower() for v in dlp.decode_variants(urllib.parse.unquote_plus(tail)))
         for key, (resource, classification) in inventory.items():
             if not any(c.isdigit() or c in "-_. " for c in key) or key not in haystack:
@@ -1330,9 +1341,14 @@ class Engine:
         directory_fields = snap.settings.get("release", {}).get("field_classification", {}).get(call.resource, {})
         for leaf in parsed.leaves:
             text = leaf.raw_text.strip()
-            if leaf.field in ("id", "name") and 4 <= len(text) <= 80 and text.lower() not in canonicalize._COMMON:
-                if CLASS_ORDER.get(cls, 0) >= CLASS_ORDER["Internal"] and len(inventory) < 5000:
-                    inventory.setdefault(text.lower(), (call.resource, cls))
+            if (
+                leaf.field in ("id", "name")
+                and 4 <= len(text) <= 80
+                and text.lower() not in canonicalize._COMMON
+                and CLASS_ORDER.get(cls, 0) >= CLASS_ORDER["Internal"]
+                and len(inventory) < 5000
+            ):
+                inventory.setdefault(text.lower(), (call.resource, cls))
             if leaf.field.endswith("email") and "@" in text and len(directory) < 5000:
                 directory.add(text.lower())
             if strict and leaf.owner_id and leaf.field != "id" and not leaf.field.endswith("_id") and 3 <= len(text) <= 100:

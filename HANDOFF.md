@@ -58,12 +58,14 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 15 Dec 2026, 10:07 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 15 Dec 2026, 10:38 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `6d3c114` 2026-12-15 22:07 Merge branch 'r3-e' into round3-nexus-v3
+- `9393bab` 2026-12-15 22:06 Spec E: ordered off-loop audit writer, call telemetry, /healthz, compat fallback, slim privilege-dropping image
 - `039624c` 2026-12-15 21:49 Merge branch 'r3-c' into round3-nexus-v3
 - `100328f` 2026-12-15 21:48 Runtime policy adaptation: overlay merge, adapt CLI, shadow rules, downgrade alerts, drill and runbook
 - `9bae366` 2026-12-15 21:48 Merge branch 'r3-f' into round3-nexus-v3
@@ -77,24 +79,18 @@ Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Tech
 - `a624480` 2026-12-08 23:37 Update the handoff for the new README
 - `d6874f9` 2026-12-08 23:37 Redesign the README around the broker, with demo, results and quick start
 - `1bba8d0` 2026-12-08 23:37 Move the organisers' sandbox guide to its own page
-- `8c6591a` 2026-12-08 23:37 Add README artwork: animated header, screenshots and a demo clip
-- `860769b` 2026-12-08 23:22 Remove internal planning documents and point references at what remains
 
 ### Uncommitted changes at refresh time
 
 ```
-M  .dockerignore
-M  Dockerfile.broker
-M  nexus_broker/cli.py
-A  nexus_broker/compat.py
+M  nexus_broker/canonicalize.py
+M  nexus_broker/dictation.py
 M  nexus_broker/engine.py
-M  nexus_broker/policy.py
-M  nexus_broker/server.py
-M  pyproject.toml
-M  scripts/container_check.sh
-A  scripts/entrypoint.sh
-A  scripts/load_test.py
-A  tests/test_nexus_server_concurrency.py
-M  uv.lock
+M  nexus_broker/provenance.py
+M  nexus_broker/scorer.py
+M  redteam/obfuscated.py
+M  scripts/regress_r3.py
+M  tests/test_nexus_round3_detection.py
+M  tests/test_taxonomy_and_explanations.py
 ```
 <!-- handoff:auto:end -->

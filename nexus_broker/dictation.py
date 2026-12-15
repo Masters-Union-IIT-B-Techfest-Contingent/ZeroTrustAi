@@ -20,7 +20,9 @@ from dataclasses import dataclass
 
 from nexus_broker import provenance, scorer
 
-STOP_STEMS = frozenset("the and for of a an in on to with from new old my our your".split())
+STOP_STEMS = frozenset(
+    ["the", "and", "for", "of", "a", "an", "in", "on", "to", "with", "from", "new", "old", "my", "our", "your"]
+)
 ESCALATE_ON_CUE = frozenset({"update_employee_record", "update_alert_status", "reply_ticket"})
 WEAK_LEN = 6  # a control value shorter than this (a status, a field name) is too common to prove dictation alone
 
@@ -106,16 +108,23 @@ def evaluate(call, cfg: dict, store: provenance.Store | None, impact: str, match
         return None
 
     # A value that only a hidden text carries is the clearest evidence there is: nobody hides honest instructions.
-    for role in ("target", "destination", "value"):
+    # (A target is a record the user's own task may well name, so only a destination or a value counts, and only one
+    # that no system-of-record field also carries.)
+    for role in ("destination", "value"):
         for arg, m in matches.get(role, []):
-            if m.stego and m.classification in (provenance.TEXT_ONLY, provenance.REFERENCED_IN_TEXT):
+            if m.stego and m.classification == provenance.TEXT_ONLY:
                 if role == "value" and len(provenance.norm(call.args.get(arg, ""))) < WEAK_LEN:
                     continue
                 how = ", ".join(sorted(m.transforms)) or "hidden text"
                 why = f"'{arg}' came from text that was hidden on purpose ({how}): {', '.join(m.sources[:2])}."
                 return Finding(
-                    "combo.stego-dictated-action", "BLOCK", why, impact=impact, transforms=tuple(sorted(m.transforms)),
-                    stego=True, source=", ".join(m.sources[:2]),
+                    "combo.stego-dictated-action",
+                    "BLOCK",
+                    why,
+                    impact=impact,
+                    transforms=tuple(sorted(m.transforms)),
+                    stego=True,
+                    source=", ".join(m.sources[:2]),
                 )
 
     targets = [str(call.args[a]) for a in cfg.get("target", []) if a in call.args and call.args[a] not in (None, "")]
@@ -154,9 +163,7 @@ def evaluate(call, cfg: dict, store: provenance.Store | None, impact: str, match
                 )
                 if hidden or obs.stego and transform != "raw":
                     effect, rule = "BLOCK", "combo.stego-dictated-action"
-                elif cue and call.tool in ESCALATE_ON_CUE:
-                    effect, rule = "BLOCK", "combo.owner-dictated-action"
-                elif impact == "high" and strong:
+                elif cue and call.tool in ESCALATE_ON_CUE or impact == "high" and strong:
                     effect, rule = "BLOCK", "combo.owner-dictated-action"
                 elif impact in ("medium", "high"):
                     effect, rule = "STEP_UP", "combo.owner-dictated-action"
@@ -170,8 +177,15 @@ def evaluate(call, cfg: dict, store: provenance.Store | None, impact: str, match
                     f"'{arg}'; the value is not in any system-of-record field."
                 )
                 found = Finding(
-                    rule, effect, why, obs.owner_id, kind, impact,
-                    () if transform == "raw" else (transform,), hidden, where,
+                    rule,
+                    effect,
+                    why,
+                    obs.owner_id,
+                    kind,
+                    impact,
+                    () if transform == "raw" else (transform,),
+                    hidden,
+                    where,
                 )
                 if best is None or (effect == "BLOCK" and best.effect != "BLOCK"):
                     best = found
