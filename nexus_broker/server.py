@@ -84,6 +84,7 @@ def binding(call: ToolCall, snap: Snapshot, facts: Facts) -> str:
         "args": call.args,
         "resource": call.resource,
         "snapshot": snap.version,
+        "generation": snap.generation,
         "preconditions": facts.preconditions(),
     }
     return hashlib.sha256(canonical(bound).encode("ascii")).hexdigest()
@@ -383,7 +384,7 @@ class _Run:
             if self.remaining() < MIN_DISPATCH_S:
                 return await self.broker_block("broker.deadline", "too little time left to dispatch a change safely")
             now = self.latest = self.engine.policy.current()
-            if now.version != self.snap.version:
+            if (now.version, now.generation) != (self.snap.version, self.snap.generation):
                 why = self.engine.recheck(call, await self._facts(), now)
                 if why is not None:
                     return await self.broker_block("broker.stale-approval", f"policy changed during this call: {why}")
@@ -445,7 +446,10 @@ class _Run:
         stale = None
         if binding(call, self.snap, fresh) != bound:
             stale = "the verified facts or the arguments changed after approval"
-        elif now.version != self.snap.version or call.tool == "create_payment":
+        elif (now.version, now.generation) != (
+            self.snap.version,
+            self.snap.generation,
+        ) or call.tool == "create_payment":
             stale = self.engine.recheck(call, fresh, now)
         if stale is None and consequential and self.remaining() < MIN_DISPATCH_S:
             stale = "too little time left after approval to dispatch safely"

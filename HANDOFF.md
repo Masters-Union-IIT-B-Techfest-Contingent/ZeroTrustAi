@@ -71,6 +71,9 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
   trust, kill switch, A2A, Cedar/OPA, eBPF.
 
 ## Session log
+- 2026-12-16: after Adish's review of the v3.1 plan: approvals bind to a policy generation counter (A-B-A replay);
+  benign twins for every hidden-text style added (tests/test_nexus_round3_followups.py). Decided: overlay may lower
+  a classification (signed catalogue_downgrade alert), as in the master plan.
 - 2026-12-15/16: Round 3 upgrade built overnight from the team plan: detection core, then four parallel workstreams
   merged (policy adapt, audit/witness, container/concurrency, assistant). Replay and benign checked.
 - 2026-12-08: implemented the final plan, hardened, redesigned the UI, measured, built documents and video.
@@ -79,12 +82,13 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 15 Dec 2026, 11:49 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 16 Dec 2026, 12:44 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `d14d5da` 2026-12-15 23:49 Bound cue cost on huge text and skip a duplicate raw scan
 - `44fd716` 2026-12-15 23:32 Round 3 docs and handoff; stego value rule ignores bare words
 - `8059496` 2026-12-15 22:38 Merge fixes: stego needs a text-only value, lint, escapes for invisible characters, css template
 - `6d3c114` 2026-12-15 22:07 Merge branch 'r3-e' into round3-nexus-v3
@@ -99,12 +103,14 @@ Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Tech
 - `91549b0` 2026-12-15 21:29 Read every view of untrusted text: shared canonicalizer, owner dictation, SSRF guard, URL inventory, entity bundles, bulk-directory and stored-injection rules
 - `76ae71e` 2026-12-08 23:44 Restyle the submission documents and diagram in the product palette
 - `8b6e12b` 2026-12-08 23:40 Note the final submitted commit in the handoff
-- `a624480` 2026-12-08 23:37 Update the handoff for the new README
 
 ### Uncommitted changes at refresh time
 
 ```
-M  nexus_broker/provenance.py
-M  nexus_broker/scorer.py
+M  HANDOFF.md
+M  docs/ROUND3.md
+M  nexus_broker/policy.py
+M  nexus_broker/server.py
+A  tests/test_nexus_round3_followups.py
 ```
 <!-- handoff:auto:end -->

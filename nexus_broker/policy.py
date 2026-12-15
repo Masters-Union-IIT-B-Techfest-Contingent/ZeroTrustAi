@@ -2,6 +2,7 @@
 together as one immutable, versioned object. A bad update keeps the last good snapshot and is recorded."""
 
 import copy
+import dataclasses
 import fnmatch
 import hashlib
 import math
@@ -61,6 +62,7 @@ class Snapshot:
     resources_catalogue: dict = field(default_factory=dict)
     tools_catalogue: dict = field(default_factory=dict)
     overlay_classes: dict = field(default_factory=dict)  # resource -> classification, from the overlay (wins)
+    generation: int = 0  # accepted swaps since this process started; set by PolicyStore, not by the files
 
     @property
     def settings(self) -> dict:
@@ -402,7 +404,9 @@ class PolicyStore:
         self.path = Path(path)
         self._lock = threading.Lock()
         self._seen = _signature(self.path)
-        self._snapshot = load_snapshot(self.path)  # a bad policy at start-up is fatal: there is no last good one
+        # A bad policy at start-up is fatal: there is no last good one. `generation` counts accepted swaps in this
+        # process, so a policy that goes A -> B -> A is not mistaken for one that never changed (approval replay).
+        self._snapshot = dataclasses.replace(load_snapshot(self.path), generation=1)
         self.last_error: str | None = None
         self.reloads: list[dict] = []  # drained by the audit writer
 
@@ -437,5 +441,7 @@ class PolicyStore:
                                     "downgrades": downgrades(self._snapshot, new),
                                 }
                             )
-                        self._snapshot, self.last_error = new, None
+                        generation = self._snapshot.generation + (1 if new.version != self._snapshot.version else 0)
+                        self._snapshot = dataclasses.replace(new, generation=generation)
+                        self.last_error = None
         return self._snapshot

@@ -58,6 +58,9 @@ non-allow record (`taxonomy.py`, with a test that every policy id has a tag and 
 --format ocsf` next to ECS, streamed in constant memory. Terminal output escapes ANSI and bidi controls. Torn UTF-8
 no longer crashes verification.
 
+Approvals are bound to the policy generation as well as its version hash, so a policy that changes A to B and back
+to A still voids an approval given before the change.
+
 Deliberately not done: moving the default audit key out of the token-derived scheme and making a missing head file
 fatal. A judge restart that loses a key file would break verification of earlier records; the witness covers the
 rollback case without that risk.
