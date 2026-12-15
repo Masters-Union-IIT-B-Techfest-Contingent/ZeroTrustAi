@@ -46,7 +46,10 @@ unchanged at 100%.
 a rollback copy: `grant`, `revoke`, `onboard`, `restrict-resource`, `threshold`, `reclassify`, `list`, `remove`,
 `rollback`, `check`, all with `--dry-run`. Rules can run in `mode: shadow` (audited, never decisive). A drop in a
 resource's sensitivity writes a signed `catalogue_downgrade` record. Reclassification works when `/catalog` is
-read-only. `scripts/drill.py` rehearses the six Day 1 scenarios in process; every change is reflected in 13 to 50 ms
+read-only. More Day 1 shapes: `freeze <agent>`, `require-approval --agents/--tools/--actions [--external]`,
+`allow-recipients --domains ...`, and `limit <tool> --max N` (a per-run use limit, off unless set), with `when` tests
+`in`, `not_in`, `not_matches` and `domain_not_in`. The company domain is matched exactly, as the organisers' judge does:
+a sub-domain of it is outside. `scripts/drill.py` rehearses the six Day 1 scenarios in process; every change is reflected in 13 to 50 ms
 against a 150 ms limit. Runbook: [`RUNBOOK.md`](RUNBOOK.md).
 
 ## 3. Audit and explainability
