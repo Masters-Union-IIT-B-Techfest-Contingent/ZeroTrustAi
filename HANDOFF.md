@@ -58,13 +58,15 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 15 Dec 2026, 9:44 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 15 Dec 2026, 9:48 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `ea4b326` 2026-12-15 21:44 Merge branch 'r3-d' into round3-nexus-v3
 - `4970be4` 2026-12-15 21:44 Faster inspect (libyaml, cached scores), bundle strength rule, obfuscation replay templates
+- `e223135` 2026-12-15 21:43 Add stdout witness, OCSF export, taxonomy tags and terminal-safe audit output
 - `91549b0` 2026-12-15 21:29 Read every view of untrusted text: shared canonicalizer, owner dictation, SSRF guard, URL inventory, entity bundles, bulk-directory and stored-injection rules
 - `76ae71e` 2026-12-08 23:44 Restyle the submission documents and diagram in the product palette
 - `8b6e12b` 2026-12-08 23:40 Note the final submitted commit in the handoff
@@ -77,23 +79,13 @@ Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Tech
 - `b9b2ce0` 2026-12-08 22:56 Lead the README with the Nexus broker
 - `15389ca` 2026-12-08 22:56 Record the final measurements and evidence, tidy the handoff
 - `c5c7855` 2026-12-08 22:51 Fill in the model and measured sections
-- `15e1d37` 2026-12-08 22:51 Describe the new decoders and the weaknesses found by late probing
-- `1425328` 2026-12-08 22:51 Add the self-contained Colab notebook
 
 ### Uncommitted changes at refresh time
 
 ```
-M  nexus_broker/audit/chain.py
-M  nexus_broker/audit/export.py
-M  nexus_broker/audit/log.py
-M  nexus_broker/audit/verify.py
+A  nexus_broker/assistant.py
 M  nexus_broker/cli.py
-M  nexus_broker/engine.py
-M  nexus_broker/policy/policy.yaml
-M  nexus_broker/redact.py
-A  nexus_broker/taxonomy.py
-A  tests/test_nexus_export_and_terminal.py
-A  tests/test_nexus_witness.py
-A  tests/test_taxonomy_and_explanations.py
+M  nexus_broker/dashboard.py
+A  tests/test_nexus_assistant.py
 ```
 <!-- handoff:auto:end -->
