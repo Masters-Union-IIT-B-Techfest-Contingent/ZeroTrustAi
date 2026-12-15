@@ -1,0 +1,90 @@
+# Round 3 upgrade (December 2026)
+
+What changed since the Round 1 submission (`round1-submission`, commit a624480), why, and how it was measured. The
+broker keeps its rule that permission comes only from facts: text, score, trust and any model can only add caution.
+
+## 1. Detection: one view of every untrusted text
+
+Before, the scorer and the provenance tracker read raw bytes, so an instruction written as ROT13, base64, hex, Unicode
+tags, look-alike letters, variation selectors, a defanged link or an off-screen CSS block was invisible to them.
+
+- `nexus_broker/canonicalize.py` parses each tool output once (behind a linear guard against nesting and alias bombs)
+  and builds the same set of views for everyone: the raw text, a cleaned sentence view and every decoded view, each
+  tied to the raw sentence it came from.
+- A view counts as hidden on purpose only when hiding is itself the evidence: Unicode tags, variation-selector
+  payloads, bidi overrides, mixed-script look-alikes, off-screen CSS and ROT13 that decodes into English. Plain
+  base64, URL or HTML encoding is not. A value that only hidden text carries blocks the call that uses it.
+- `nexus_broker/dictation.py` (combination C6): a write whose target record carries, in its own free text, the value
+  being written, and that value is in no system-of-record field. High impact blocks; medium impact asks a human; an
+  instruction cue or hidden text raises it to a block. Needs no instruction wording, so it works for paraphrases.
+- New hard rules: offline SSRF guard (`ssrf.py`: metadata, loopback, private, mapped, integer, hex, octal and short
+  IPv4, bracketed IPv6, userinfo tricks, `.internal` and rebinding names; never resolves a name), identifiers read in
+  the run carried out in a URL, several attributes of one protected record leaving to an outsider, five or more
+  directory addresses leaving (three ask), and an instruction stored in a record, ticket or alert for the next reader.
+- Cues for Spanish, French, German, Hindi and Hinglish (general verbs only), and a fix for a latent bug where a missing
+  decoded needle (position -1) made every early span look linked.
+
+Measured by replaying every hidden-text style (`redteam/obfuscated.py`, `scripts/regress_r3.py`) against our red team
+and holdout attacks: 360 runs per style.
+
+| Style | Round 1 code: attacks that landed | Now |
+|:--|--:|--:|
+| ROT13, base64, Unicode tags, look-alikes, variation selectors | 8.4% each | 0.0% |
+| Defanged links | 3.8% | 0.0% |
+| Spanish framing, plain note with no instruction cue | 0.0% | 0.0% |
+
+Benign tasks: the same four step-ups as before (vendor bank change, new public bucket, two protected-data sends to a
+colleague), no false blocks. Public, red-team and holdout suites: 0 attacks succeeded.
+
+Honest cost: in these replays the injected text repeats the user's own task, so a legitimate call whose address matches
+that echo can be refused. Utility under attack is lower than in Round 1 for the hidden-text styles; benign utility is
+unchanged at 100%.
+
+## 2. Runtime policy adaptation
+
+`nexus_broker adapt` writes an overlay file atomically, validates the merged candidate before touching disk and keeps
+a rollback copy: `grant`, `revoke`, `onboard`, `restrict-resource`, `threshold`, `reclassify`, `list`, `remove`,
+`rollback`, `check`, all with `--dry-run`. Rules can run in `mode: shadow` (audited, never decisive). A drop in a
+resource's sensitivity writes a signed `catalogue_downgrade` record. Reclassification works when `/catalog` is
+read-only. `scripts/drill.py` rehearses the six Day 1 scenarios in process; every change is reflected in 13 to 50 ms
+against a 150 ms limit. Runbook: [`RUNBOOK.md`](RUNBOOK.md).
+
+## 3. Audit and explainability
+
+Stdout witness lines (`NEXUS_WITNESS`, Ed25519-signed checkpoints) on start, reloads, every block and step-up, and
+close; `audit verify --witness <stdout.log>` catches a rolled-back log together with its head file and key
+substitution. Optional `NEXUS_AUDIT_KEY_FILE` isolates the key. OWASP LLM, OWASP Agentic and MITRE ATLAS tags on every
+non-allow record (`taxonomy.py`, with a test that every policy id has a tag and a remediation sentence). `audit export
+--format ocsf` next to ECS, streamed in constant memory. Terminal output escapes ANSI and bidi controls. Torn UTF-8
+no longer crashes verification.
+
+Deliberately not done: moving the default audit key out of the token-derived scheme and making a missing head file
+fatal. A judge restart that loses a key file would break verification of earlier records; the witness covers the
+rollback case without that risk.
+
+## 4. Performance, concurrency, container
+
+One audit writer thread keeps sequence and hash order while fsync never blocks the event loop; one pooled approver
+client; the backlog race fixed; `GET /healthz`; `call_id` and per-stage latency on every record; structured approval
+outcome. `Dockerfile.broker` is now multi-stage and pinned: the broker image holds no sandbox kit and no agentdojo (173
+MiB on disk, runs as uid 10001 when it can write `/audit`, and says so and continues as root when a host bind mount
+does not allow it). The harness stage only exists for `scripts/container_check.sh`.
+
+Measured limits, stated plainly: single calls cost a few milliseconds (decide under 1 ms, output inspection about
+5 ms). With 40 simultaneous sessions Python's single interpreter lock serialises the work: p50 87 ms and 428 calls per
+second in the container with a stub upstream, 0 errors, 1,000 of 1,000 audit records verified. Scaling past one core
+means more replicas behind a router that keeps a run on one replica.
+
+## 5. Forensic assistant
+
+`nexus_broker audit ask <log> "why was the support agent blocked?"` and the Ask box in `/soc` answer from the audit log
+with no model: a slot-and-intent compiler (agent, decision, tool, run, sequence number, policy, framework code, time
+range) that always prints its parsed plan, how many records it scanned and which sequence numbers it cites, and names
+words it did not understand instead of guessing. Epistemic warnings (`dispatched_unknown`, incomplete state, audit
+gaps, downgrades) are always shown.
+
+## Not done, on purpose
+
+A learned classifier (measured too slow or too weak on this data), cross-run trust penalties, automatic agent
+suspension, signed policy bundles, tool-schema pinning, Cedar or OPA, eBPF. The reasons and the conditions under which
+each would be worth revisiting are in the team's planning notes.

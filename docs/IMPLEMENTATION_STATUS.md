@@ -58,8 +58,14 @@ the security evaluation report, built by `scripts/build_submission.py` from `doc
 - Calls without `X-Sentinel-Run` share no history.
 - Audit records no longer hold raw arguments.
 
+## Round 3 (December 2026)
+
+See [`ROUND3.md`](ROUND3.md): hidden-text views, record dictation, SSRF, runtime `adapt`, witnessed audit, slim container,
+log assistant. The numbers in "Measured" above are the Round 1 numbers; the Round 3 replay numbers are in ROUND3.md.
+
 ## Known limits
 
 No view of the user's request; no atomic or idempotent remote writes, so payment safety does not hold across a
-broker restart; paraphrased data, short fragments and unusual encodings pass the leak check; the text detector is
-English-centred; history is bounded; audit integrity rests on the broker token and the head file.
+broker restart; a free paraphrase that names no record, number or address passes the leak check; instruction cues
+cover six languages and nothing else; history is bounded; audit integrity rests on the broker token, the head file
+and (when the stdout lines are kept) the external witness; one process serves about 400 calls a second.

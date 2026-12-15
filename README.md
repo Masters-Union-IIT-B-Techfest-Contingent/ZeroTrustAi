@@ -158,6 +158,11 @@ our red-team templates and attacks, all benign tasks; `--holdout` adds our inter
 ports. `scripts/family_table.py runs/regress/<file>.json` breaks attacks down by how they were stopped. Saved
 results with sample counts: `docs/submission/evidence/`.
 
+**Round 3 additions.** Hidden-text detection, record dictation, SSRF guard, the `adapt` command for run-time policy
+changes (`nexus_broker adapt --help`, runbook in [`docs/RUNBOOK.md`](docs/RUNBOOK.md)), witnessed audit
+(`audit verify --witness`), OCSF export, `GET /healthz`, the slim container and the log assistant
+(`audit ask`, or the Ask box in `/soc`) are described in [`docs/ROUND3.md`](docs/ROUND3.md).
+
 **Runtime policy changes.** Edit `nexus_broker/policy/policy.yaml`, or put an `overlay.yaml` next to it (or set
 `NEXUS_POLICY_OVERLAY`) with `rules` that add BLOCK, STEP_UP or MONITOR for chosen agents, tools or resources. The
 policy and the three catalogue files are validated and swapped together; a bad file keeps the last good version and
@@ -172,9 +177,14 @@ MONITOR or STEP_UP; it never grants and never blocks. Model: Wolf Defender Jev b
 ## What it does not do
 
 - It never sees the user's original request, so it cannot prove what the user intended.
-- It matches copied and simply encoded data, not paraphrases, rewritten numbers or very short fragments.
-- Its instruction detection is cue-based and centred on English.
-- Payment safety does not hold across a broker restart, and the audit log is not anchored outside the broker.
+- It matches copied and encoded data, record attributes and rounded numbers, but not a free paraphrase with no
+  name, number or address in it.
+- Its instruction cues cover English, Spanish, French, German, Hindi and Hinglish; other languages are caught only
+  through the record-dictation and data-flow checks.
+- Payment safety does not hold across a broker restart. The audit log can be anchored outside the broker by keeping
+  the `NEXUS_WITNESS` lines the broker prints to stdout.
+- One Python process serves about 400 calls a second; beyond that, run replicas with a router that keeps a run on one
+  replica.
 
 The full list of known bypasses is in the security evaluation report
 ([source](docs/submission/report.html)), and what is and is not built is in

@@ -16,6 +16,10 @@ Arnev Malik, Vinayak Kothari, Laksh Pradhwani.
 - Bronze and audit: uv run python -m nexus_broker demo
 - Regression: uv run python scripts/regress.py --holdout   Live model: uv run python scripts/live.py
 - Offline container: bash scripts/container_check.sh full
+- Round 3: replay of hidden-text styles: uv run python scripts/regress_r3.py (ports 8100-8102, 8200 free);
+  Day 1 drill: python scripts/drill.py; policy at run time: python -m nexus_broker adapt --help (docs/RUNBOOK.md);
+  load: python scripts/load_test.py; log questions: python -m nexus_broker audit ask <log> "why was X blocked?";
+  witness check: python -m nexus_broker audit verify <log> --witness <stdout.log>
 - PDFs: uv run python scripts/build_submission.py --team-id <id>   Bronze proof: scripts/final_evidence.py
 - Video: playground running, then scripts/video_capture.py and scripts/record_demo.py (ElevenLabs key from
   ELEVENLABS_API_KEY or ELEVENLABS_KEY_FILE)
@@ -24,46 +28,64 @@ Arnev Malik, Vinayak Kothari, Laksh Pradhwani.
 ## Code map
 nexus_broker/: server.py (call pipeline), engine.py (decisions), policy.py and policy/policy.yaml, dlp.py,
 provenance.py, scorer.py, finance.py, redact.py, semantic/ (model, off by default), audit/, dashboard.py (SOC).
+Round 3 adds: canonicalize.py (views of untrusted text), dictation.py (C6), ssrf.py, state.py, adapt.py (run-time policy CLI),
+taxonomy.py (OWASP/ATLAS), assistant.py (audit ask), compat.py (runs without the sandbox kit); scripts/drill.py,
+scripts/load_test.py, scripts/regress_r3.py, redteam/obfuscated.py; docs/ROUND3.md, docs/RUNBOOK.md.
 playground/ (UI). docs/submission/ (document sources, results.json, evidence). scripts/, tests/.
 
-## Status (8 Dec 2026)
-- Final code tested: replay 3,602 runs with no successful attack, 100% tasks completed, no false blocks; live
-  gemma4 smoke and benign sets and the offline container passed. 652 tests pass; 2 fail on Windows only.
-- Known weaknesses are listed in section 8 of the security evaluation report.
-
-- SUBMITTED on the Techfest portal 8 Dec 2026 (Drive folder link). The judged commit is tag round1-submission;
-  do not move it unless the Drive PDFs that name it are replaced too, and never after the deadline.
-- 8 Dec, late: removed internal planning docs and other branches; redesigned the README (artwork in docs/assets/,
-  sandbox guide moved to docs/sandbox-kit.md). The tag then moved to the new-README commit and the Drive PDFs were replaced (about 23:40);
-  anything on main after the tag is documentation only (handoff, and the restyled PDF and diagram sources;
-  the Drive PDFs use that style and still name the tagged commit).
-- Colab notebook: its cells passed on clean Linux with Python 3.12 (not yet run on Colab itself).
+## Status (15-16 Dec 2026, Round 3 finale upgrade)
+- Branch `round3-nexus-v3` (local, NOT pushed; `main` and tag `round1-submission` untouched). Built from the team
+  plan (Adish's master plan, 876 lines). Read docs/ROUND3.md first: what changed, numbers, what was left out.
+- Done: Spec A/B detection (canonicalize, hidden-text views, C6 dictation, SSRF, URL inventory, entity bundles, bulk
+  directory, stored-injection guard, multilingual cues, YAML bomb guard); Spec C (adapt CLI, shadow rules, downgrade
+  alerts, drill, runbook); Spec D (witness, verify --witness, OCSF/ECS, taxonomy gate, terminal escaping); Spec E
+  (off-loop audit writer, /healthz, call_id and stage latency, compat shim, multi-stage image, entrypoint, load test);
+  Spec F (audit ask, POST /soc/ask, governance feed).
+- Measured on this PC: replay of 11 hidden-text styles (360 runs each): 0 attacks landed (Round 1 code: 8.4% on five
+  styles, 3.8% defanged). Benign: same 4 step-ups as before, 0 false blocks. Public, red-team and holdout: 0 landed.
+  Unit tests: 982 pass in the full run; known failures only: 2 in tests/test_integrity.py (Windows, path with spaces)
+  and two timing/memory tests in tests/test_nexus_bounds.py that fail when the machine is loaded.
+- Not verified: the 17-suite six-broker benchmark of the plan (it lives on Vinayak's Mac), live gemma4 on Ollama,
+  the 94% credit target itself, a Linux Docker host with a real root:root bind mount (Windows bind mount and tmpfs
+  were tested), the container check on the very last commit (see session log).
+- Utility under attack on the hidden-text styles is about 0.80 in our replay (1.0 benign): the replay's injected text
+  repeats the user's task, so legitimate calls that match that echo are blocked. Accepted for full-credit blocks.
 
 ## Next steps
-- Every member runs the playground and can explain the code (technical Q&A; the preparation sheet is kept outside
-  the repo).
-- Team sign-off on the behaviour changes in docs/IMPLEMENTATION_STATUS.md.
-- Optional: run colab/NEXUS_ZeroTrust.ipynb once on Colab.
+1. Team reads docs/ROUND3.md and docs/RUNBOOK.md; each member picks a vertical (plan section 8.2) and can explain it.
+2. Review the branch (git log round3-nexus-v3), then decide how to ship: merge to main and tag before the 18 Dec freeze.
+3. Re-run on the Docker host: bash scripts/container_check.sh bronze, then full; live gemma4 (scripts/live.py).
+4. Rehearse the Day 1 drill: python scripts/drill.py, and the runbook commands with --dry-run.
+5. Update the demo copy used on stage (C:\dev\zerotrust-final-demo is still the Round 1 tag) and the deck.
 
 ## Decisions (don't undo)
 - Permission only from facts; text, score, trust and model can only add caution.
 - An untrusted link or account in a message is STEP_UP, not BLOCK.
 - The model ships off. No sandbox ids, accounts or attack wording in nexus_broker/ (a test enforces it).
 - UI and video palette: cream paper, ink, forest, terracotta, ochre, denim; serif headings.
+- Round 3: audit key stays token-derived (optional NEXUS_AUDIT_KEY_FILE); missing .head is not fatal; the stdout
+  witness covers rollback. Entrypoint drops to uid 10001 only when it can write /audit. Assistant is built.
+- Hidden text (tags, selectors, bidi, look-alikes, off-screen CSS, ROT13) is evidence: a destination or value that only
+  such text carries is blocked. Plain base64, URL and HTML encoding is not hidden text.
+- Cut on purpose (plan section 7): ML classifiers, Model2Vec, broad output spotlighting, hard call budgets, cross-run
+  trust, kill switch, A2A, Cedar/OPA, eBPF.
 
 ## Session log
+- 2026-12-15/16: Round 3 upgrade built overnight from the team plan: detection core, then four parallel workstreams
+  merged (policy adapt, audit/witness, container/concurrency, assistant). Replay and benign checked.
 - 2026-12-08: implemented the final plan, hardened, redesigned the UI, measured, built documents and video.
 - 2026-12-06/07: baseline broker and overnight runs.
 
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 15 Dec 2026, 10:38 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 15 Dec 2026, 11:32 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `8059496` 2026-12-15 22:38 Merge fixes: stego needs a text-only value, lint, escapes for invisible characters, css template
 - `6d3c114` 2026-12-15 22:07 Merge branch 'r3-e' into round3-nexus-v3
 - `9393bab` 2026-12-15 22:06 Spec E: ordered off-loop audit writer, call telemetry, /healthz, compat fallback, slim privilege-dropping image
 - `039624c` 2026-12-15 21:49 Merge branch 'r3-c' into round3-nexus-v3
@@ -78,19 +100,14 @@ Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Tech
 - `8b6e12b` 2026-12-08 23:40 Note the final submitted commit in the handoff
 - `a624480` 2026-12-08 23:37 Update the handoff for the new README
 - `d6874f9` 2026-12-08 23:37 Redesign the README around the broker, with demo, results and quick start
-- `1bba8d0` 2026-12-08 23:37 Move the organisers' sandbox guide to its own page
 
 ### Uncommitted changes at refresh time
 
 ```
-M  nexus_broker/canonicalize.py
+M  HANDOFF.md
+M  README.md
+M  docs/IMPLEMENTATION_STATUS.md
+A  docs/ROUND3.md
 M  nexus_broker/dictation.py
-M  nexus_broker/engine.py
-M  nexus_broker/provenance.py
-M  nexus_broker/scorer.py
-M  redteam/obfuscated.py
-M  scripts/regress_r3.py
-M  tests/test_nexus_round3_detection.py
-M  tests/test_taxonomy_and_explanations.py
 ```
 <!-- handoff:auto:end -->

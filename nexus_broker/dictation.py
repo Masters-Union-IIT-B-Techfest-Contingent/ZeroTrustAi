@@ -40,6 +40,11 @@ class Finding:
     source: str = ""
 
 
+def _identifier_like(value: str) -> bool:
+    """An address, account, number, path or phrase: something a text can hand over. A bare word is not."""
+    return len(provenance.norm(value)) >= WEAK_LEN and any(c.isdigit() or c in "@./: " for c in value.strip())
+
+
 def _stems(name: str | None) -> list[str]:
     return [s for s in re.split(r"[^a-z0-9]+", (name or "").lower()) if len(s) >= 3 and s not in STOP_STEMS]
 
@@ -113,8 +118,8 @@ def evaluate(call, cfg: dict, store: provenance.Store | None, impact: str, match
     for role in ("destination", "value"):
         for arg, m in matches.get(role, []):
             if m.stego and m.classification == provenance.TEXT_ONLY:
-                if role == "value" and len(provenance.norm(call.args.get(arg, ""))) < WEAK_LEN:
-                    continue
+                if role == "value" and not _identifier_like(str(call.args.get(arg, ""))):
+                    continue  # a status or a field name is a word, not a payload
                 how = ", ".join(sorted(m.transforms)) or "hidden text"
                 why = f"'{arg}' came from text that was hidden on purpose ({how}): {', '.join(m.sources[:2])}."
                 return Finding(
