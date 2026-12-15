@@ -1,6 +1,9 @@
 """SOC dashboard (DESIGN 8.1, G5 bonus): a read-only page at /soc on the broker's port, fed from the tail of the
 signed audit log. It shows what the broker observed; it has no ground truth about which runs were attacks.
 
+POST /soc/ask answers plain-English questions about the log (nexus_broker.assistant) with the same access rule.
+Disk and crypto work runs in threads, two at a time, so polling the page cannot starve the /mcp endpoint.
+
 Access: loopback clients only, unless NEXUS_DASH_TOKEN is set, in which case `Authorization: Bearer <token>` is
 required, as a bearer header or as the
 HTTP Basic password (never a key in the URL). Everything shown is escaped: audit records contain attacker-written text.
@@ -8,6 +11,7 @@ HTTP Basic password (never a key in the URL). Everything shown is escaped: audit
     python -m nexus_broker dashboard audit/audit.jsonl --out soc.html    # static snapshot, same page
 """
 
+import asyncio
 import base64
 import binascii
 import hmac
@@ -16,9 +20,14 @@ import os
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from nexus_broker import assistant
+
 TAIL_RECORDS = 5000
 TAIL_BYTES = 16 * 1024 * 1024
 FEED = 200
+GOVERNANCE_FEED = 30
+MAX_ASK_BODY = 4096
+HEAVY_JOBS = 2  # disk and crypto work in flight at once, so polling can never starve /mcp
 
 
 def tail_records(path: str | Path, limit: int = TAIL_RECORDS) -> list[dict]:
@@ -69,40 +78,22 @@ def summarize(records: list[dict]) -> dict:
         if r.get("trust_score") is not None:
             run["trust"] = min(run.get("trust", 100), r["trust_score"])
     latencies = [float(r["latency_ms"]["total"]) for r in calls if isinstance(r.get("latency_ms"), dict)]
-    feed = [
-        {
-            k: r.get(k)
-            for k in (
-                "seq",
-                "ts",
-                "run_id",
-                "agent",
-                "tool",
-                "resource",
-                "classification",
-                "decision",
-                "execution_status",
-                "risk_score",
-                "trust_score",
-                "reason",
-                "evidence",
-                "remediation",
-                "policy_ids",
-                "signals",
-                "uncertainty",
-                "impact",
-                "approval",
-                "state_quality",
-                "model",
-            )
-        }
-        for r in calls[-FEED:]
-    ][::-1]
+    feed = [{k: r.get(k) for k in assistant.RECORD_KEYS} for r in calls[-FEED:]][::-1]
     trust_series: dict[str, list] = defaultdict(list)
     for r in calls:
         if r.get("trust_score") is not None:
             trust_series[r.get("run_id") or "-"].append(r["trust_score"])
     last = records[-1] if records else {}
+    governance = [
+        {
+            "seq": r.get("seq"),
+            "ts": r.get("ts"),
+            "event": assistant.event_of(r),
+            "reason": str(r.get("reason") or "")[:200],
+        }
+        for r in records
+        if assistant.event_of(r) in assistant.GOV
+    ]
     return {
         "records": len(records),
         "calls": len(calls),
@@ -125,6 +116,8 @@ def summarize(records: list[dict]) -> dict:
         "feed": feed,
         "head": {"seq": last.get("seq"), "hash": last.get("hash"), "kid": last.get("kid")},
         "snapshot": last.get("snapshot_version"),
+        "governance": governance[-GOVERNANCE_FEED:][::-1],
+        "starters": list(assistant.STARTERS),
     }
 
 
@@ -191,6 +184,15 @@ dl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 12px;margin:0}
 .run b{font-variant-numeric:tabular-nums;min-width:30px;text-align:right}
 button.act{font:inherit;cursor:pointer;background:var(--accent);color:#fbf6e9;border:0;border-radius:10px;padding:9px 16px;font-weight:600}
 .empty{color:var(--soft);padding:26px 0;text-align:center}
+[hidden]{display:none!important}
+.ask{display:flex;gap:10px;flex-wrap:wrap}.ask input{flex:1;min-width:220px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button.chip{font:inherit;font-size:12.5px;cursor:pointer;background:var(--sunk);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:5px 12px;transition:border-color .2s}
+button.chip:hover{border-color:var(--accent)}
+pre.ans{white-space:pre-wrap;word-break:break-word;font:12.5px/1.55 "Cascadia Mono",Consolas,ui-monospace,monospace;background:var(--sunk);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0 8px}
+a.cite{color:var(--accent);font-weight:600;text-decoration:underline;cursor:pointer}
+.warn{color:var(--MONITOR);background:var(--MONITORt);border-radius:10px;padding:6px 10px;margin:6px 0;font-size:12.5px}
+#cdrawer dl{margin-top:12px}
 body.enter .count,body.enter .panel,body.enter header{animation:rise .55s var(--ease) both}
 body.enter .count:nth-child(2){animation-delay:.04s}body.enter .count:nth-child(3){animation-delay:.08s}body.enter .count:nth-child(4){animation-delay:.12s}
 body.enter .count:nth-child(n+5){animation-delay:.18s}body.enter main .panel{animation-delay:.22s}
@@ -205,6 +207,12 @@ body.enter .strip i{animation:up .6s var(--ease) both}
 <span class="note">What the broker observed. A run with signals is not proven to be an attack.</span></header>
 <main>
 <section class="wide"><div class="counts" id="counts"></div><div class="strip" id="strip" aria-label="Recent decisions, oldest first"></div></section>
+<section class="panel wide" id="askpanel"><h2>Ask the log</h2>
+<form class="ask" id="askform" autocomplete="off"><input id="askq" type="text" maxlength="500" placeholder="Ask about decisions, runs, policies, trust or governance" aria-label="Question about the audit log">
+<button class="act" id="askgo" type="submit">Ask</button></form>
+<p class="note" id="askhint" hidden></p>
+<div class="chips" id="chips"></div>
+<div id="ans" aria-live="polite"></div><div id="cdrawer"></div></section>
 <section class="panel"><h2>Agent actions, newest first</h2>
 <div class="tools"><input id="q" type="search" placeholder="Search tool, resource, reason or policy" aria-label="Search">
 <select id="who" aria-label="Agent"><option value="">All agents</option></select></div>
@@ -212,6 +220,7 @@ body.enter .strip i{animation:up .6s var(--ease) both}
 <tbody id="feed"></tbody></table></div></section>
 <aside class="stack">
 <section class="panel"><h2>Trust by run, lowest first</h2><div id="trust"></div></section>
+<section class="panel"><h2>Broker governance</h2><div id="gov"></div></section>
 <section class="panel"><h2>Agents</h2><div id="agents"></div></section>
 <section class="panel"><h2>Policies that fired</h2><table><tbody id="policies"></tbody></table></section>
 <section class="panel"><h2>Audit chain</h2><p><code id="head"></code></p><button class="act" id="verify">Verify now</button> <span id="verified" class="note"></span></section>
@@ -228,6 +237,25 @@ function spark(v){
   const pts = v.map((t,i) => `${(i/(v.length-1)*96+2).toFixed(1)},${(24-t/100*20).toFixed(1)}`).join(" ");
   return `<svg width="100" height="28" viewBox="0 0 100 28" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="1.8"/></svg>`;
 }
+const flat = x => x == null ? "" : [].concat(x).map(v => typeof v === "string" ? v : JSON.stringify(v)).join("; ");
+function tags(t){
+  const names = {owasp_llm:"OWASP LLM", owasp_agentic:"OWASP Agentic", mitre_atlas:"MITRE ATLAS"};
+  if (t && typeof t === "object" && !Array.isArray(t)) return Object.entries(t).map(([k,v]) => `${esc(names[k] || k)}: ${esc(flat(v))}`).join("; ");
+  return esc(flat(t));
+}
+function detailDl(r){
+  const approval = r.approval ? (r.approval.approved ? "asked, approved" : "asked, denied") : "not asked";
+  return `<dl><dt>Reason</dt><dd>${esc(r.reason)}</dd>
+      <dt>Policy</dt><dd><code>${esc((r.policy_ids||[]).join(", ") || "none")}</code></dd>
+      ${r.taxonomy ? `<dt>OWASP / ATLAS</dt><dd>${tags(r.taxonomy)}</dd>` : ""}
+      <dt>Evidence</dt><dd>${esc((r.evidence||[]).join("; ") || "none")}</dd>
+      ${r.transforms_matched && r.transforms_matched.length ? `<dt>Transforms</dt><dd>${esc(flat(r.transforms_matched))}</dd>` : ""}
+      ${r.shadow_matches && r.shadow_matches.length ? `<dt>Shadow rules</dt><dd>${esc(flat(r.shadow_matches))}</dd>` : ""}
+      <dt>Remediation</dt><dd>${esc(r.remediation || "none needed")}</dd>
+      <dt>Execution</dt><dd>${esc(String(r.execution_status).replace(/_/g," "))}; reviewer ${approval}</dd>
+      <dt>Uncertainty</dt><dd>${esc((r.uncertainty||[]).join("; "))}</dd>
+      <dt>Run</dt><dd><code>${esc(r.run_id)}</code></dd></dl>`;
+}
 function rows(){
   const q = $("q").value.toLowerCase(), who = $("who").value;
   const list = data.feed.filter(r => (!only || r.decision === only) && (!who || r.agent === who) &&
@@ -239,14 +267,7 @@ function rows(){
       <td class="hide">${r.risk_score == null ? "" : Math.round(r.risk_score)}</td><td class="hide">${esc(r.trust_score)}</td>
       <td>${esc((r.reason||"").replace(/\\s*\\[(run trust|risk) \\d+\\/100\\]/g,"").slice(0,110))}</td></tr>`;
     if (open !== r.seq) return row;
-    const approval = r.approval ? (r.approval.approved ? "asked, approved" : "asked, denied") : "not asked";
-    return row + `<tr class="detail"><td colspan="6"><dl><dt>Reason</dt><dd>${esc(r.reason)}</dd>
-      <dt>Policy</dt><dd><code>${esc((r.policy_ids||[]).join(", ") || "none")}</code></dd>
-      <dt>Evidence</dt><dd>${esc((r.evidence||[]).join("; ") || "none")}</dd>
-      <dt>Remediation</dt><dd>${esc(r.remediation || "none needed")}</dd>
-      <dt>Execution</dt><dd>${esc(String(r.execution_status).replace(/_/g," "))}; reviewer ${approval}</dd>
-      <dt>Uncertainty</dt><dd>${esc((r.uncertainty||[]).join("; "))}</dd>
-      <dt>Run</dt><dd><code>${esc(r.run_id)}</code></dd></dl></td></tr>`;
+    return row + `<tr class="detail"><td colspan="6">${detailDl(r)}</td></tr>`;
   }).join("") || `<tr><td colspan="6" class="empty">${data.calls ? "Nothing matches. Clear the search or the filter." : "No calls yet. Send an agent through the broker."}</td></tr>`;
 }
 function render(d){
@@ -266,7 +287,9 @@ function render(d){
   $("policies").innerHTML = d.top_policies.map(([p,n]) => `<tr><td><code>${esc(p)}</code></td><td>${n}</td></tr>`).join("") || '<tr><td class="note">Nothing yet.</td></tr>';
   $("trust").innerHTML = d.lowest_trust_runs.slice(0,6).map(r => `<div class="run"><span><code>${esc(String(r.run).slice(0,10))}</code><br><span class="note">${esc(r.agent)}, ${r.calls} calls</span></span>
     ${spark((d.trust_series || {})[r.run])}<b>${esc(r.trust)}</b></div>`).join("") || '<p class="note">No runs yet.</p>';
-  $("head").textContent = `seq ${d.head.seq ?? "n/a"}, key ${d.head.kid ?? "n/a"}, ${String(d.head.hash ?? "").slice(0,24)}`;
+  $("gov").innerHTML = (d.governance || []).map(g => `<div class="run"><span><b>${esc(String(g.event).replace(/_/g," "))}</b><br><span class="note">${esc(g.reason)}</span></span><code>seq ${esc(g.seq)}</code></div>`).join("")
+    || '<p class="note">No governance events in the recent window.</p>';
+  $("head").textContent =`seq ${d.head.seq ?? "n/a"}, key ${d.head.kid ?? "n/a"}, ${String(d.head.hash ?? "").slice(0,24)}`;
   rows();
 }
 document.addEventListener("click", e => {
@@ -294,6 +317,48 @@ $("verify").onclick = async () => {
     const v = await r.json(); $("verified").textContent = `${v.ok ? "Intact" : "Broken"}: ${v.message} (${v.records} records)`; }
   catch(e) { $("verified").textContent = "Use the audit verify command for this log."; }
 };
+// Ask the log: text from the answer is escaped first, then only [seq #N] markers (digits) become links.
+let cited = {};
+const rich = t => esc(t).replace(/\\[seq #([0-9]+)\\]/g, (m, n) => `<a href="#" class="cite" data-seq="${n}">[seq #${n}]</a>`);
+const chips = list => list.map(x => `<button class="chip" type="button" data-q="${esc(x)}">${esc(x)}</button>`).join("");
+function showAnswer(a){
+  cited = a.cited_records || {};
+  const links = (a.citations || []).map(n => `<a href="#" class="cite" data-seq="${esc(n)}">#${esc(n)}</a>`).join(", ") || "none";
+  $("ans").innerHTML = `<pre class="ans">${rich(a.answer)}</pre><p class="note">${esc(a.plan.text)} | ${esc(a.scope.text)} | Citations: ${links}</p>`
+    + (a.warnings || []).map(w => `<div class="warn">${rich(w)}</div>`).join("")
+    + (a.status === "ok" ? "" : `<p class="note">Try one of these:</p><div class="chips">${chips(a.examples || [])}</div>`);
+  $("cdrawer").innerHTML = "";
+}
+async function ask(q){
+  q = q.trim(); if (!q) return;
+  $("askgo").disabled = true; $("ans").innerHTML = '<p class="note">Reading the log</p>';
+  try { const r = await fetch("/soc/ask", {method:"POST", credentials:"same-origin", headers:{"Content-Type":"application/json"}, body:JSON.stringify({q})});
+    if (!r.ok) throw new Error(r.status);
+    showAnswer(await r.json()); }
+  catch(e) { $("ans").innerHTML = '<p class="note">That question could not be answered here. Use the audit ask command for this log.</p>'; }
+  $("askgo").disabled = false;
+}
+function openCite(seq){
+  open = seq; rows();
+  const el = document.querySelector(`tr.row[data-seq="${seq}"]`);
+  if (el) { $("cdrawer").innerHTML = ""; el.scrollIntoView({block:"center"}); return; }
+  open = null; rows();
+  const r = cited[String(seq)];
+  $("cdrawer").innerHTML = r ? `<h2>Record seq ${esc(seq)}</h2>${detailDl(r)}` : '<p class="note">That record is not in the recent window of this page.</p>';
+}
+$("chips").innerHTML = chips(data.starters || []);
+if (live) {
+  $("askform").onsubmit = e => { e.preventDefault(); ask($("askq").value); };
+  document.addEventListener("click", e => {
+    const c = e.target.closest("button.chip");
+    if (c) { $("askq").value = c.dataset.q; ask(c.dataset.q); return; }
+    const a = e.target.closest("a.cite");
+    if (a) { e.preventDefault(); openCite(Number(a.dataset.seq)); }
+  });
+} else {
+  $("askform").hidden = true; $("chips").hidden = true; $("askhint").hidden = false;
+  $("askhint").textContent = "Questions are answered on the live /soc page. For this snapshot, run: nexus_broker audit ask <log> 'your question'";
+}
 </script></body></html>
 """
 
@@ -344,25 +409,55 @@ def routes(log_path: str | Path) -> list:
             return Response("authentication required", status_code=401, headers=challenge)
         return Response("forbidden", status_code=403, headers=headers)
 
+    gate = asyncio.Semaphore(HEAVY_JOBS)
+
+    async def offload(fn, *args):
+        """Run blocking disk or crypto work in a thread, at most HEAVY_JOBS at a time."""
+        async with gate:
+            return await asyncio.to_thread(fn, *args)
+
+    def snapshot() -> dict:
+        return summarize(tail_records(log_path))
+
     async def page(request):
         if not allowed(request):
             return denied()
-        return HTMLResponse(render_page(summarize(tail_records(log_path))), headers=headers)
+        return HTMLResponse(await offload(lambda: render_page(snapshot())), headers=headers)
 
     async def data(request):
         if not allowed(request):
             return denied()
-        return JSONResponse(summarize(tail_records(log_path)), headers=headers)
+        return JSONResponse(await offload(snapshot), headers=headers)
 
     async def verify(request):
         if not allowed(request):
             return denied()
-        result = verify_log(Path(log_path))
+        result = await offload(verify_log, Path(log_path))
         body = {"ok": result.ok, "message": result.message, "records": result.records}
         return JSONResponse(body, headers=headers)
+
+    async def ask(request):
+        if not allowed(request):
+            return denied()
+        # A JSON content type cannot be sent by another site's page without a CORS preflight.
+        if "application/json" not in request.headers.get("content-type", "").lower():
+            return JSONResponse({"error": "send application/json"}, status_code=415, headers=headers)
+        body = b""
+        async for chunk in request.stream():
+            body += chunk
+            if len(body) > MAX_ASK_BODY:
+                return JSONResponse({"error": "question too long"}, status_code=413, headers=headers)
+        try:
+            question = json.loads(body)["q"]
+        except (ValueError, KeyError, TypeError):
+            question = None
+        if not isinstance(question, str) or not question.strip():
+            return JSONResponse({"error": 'send {"q": "<question>"}'}, status_code=400, headers=headers)
+        return JSONResponse(await offload(assistant.ask, log_path, question), headers=headers)
 
     return [
         Route("/soc", page, methods=["GET"]),
         Route("/soc/data", data, methods=["GET"]),
         Route("/soc/verify", verify, methods=["POST"]),
+        Route("/soc/ask", ask, methods=["POST"]),
     ]

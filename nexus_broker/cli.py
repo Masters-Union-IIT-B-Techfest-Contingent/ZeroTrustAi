@@ -129,6 +129,27 @@ def audit_view(log: Path, run: str | None, decision: str | None, agent: str | No
     click.echo(render_table(view_rows(records, run, decision, agent)))
 
 
+@audit.command("ask")
+@click.argument("log", type=click.Path(exists=True, path_type=Path))
+@click.argument("question", nargs=-1, required=True)
+@click.option("--json", "as_json", is_flag=True, help="Print the structured answer as JSON.")
+def audit_ask(log: Path, question: tuple[str, ...], as_json: bool) -> None:
+    """Ask a plain-English question about the log (no model: slots and intents, with the plan and scope shown)."""
+    import json
+
+    from nexus_broker import assistant, redact
+
+    result = assistant.ask(log, " ".join(question))
+    if as_json:
+        click.echo(json.dumps(result, indent=2))  # ensure_ascii escapes control and bidi characters
+        return
+    clean = getattr(redact, "safe_terminal", assistant.safe_text)
+    out = [result["answer"], "", result["line"]] + [f"warning: {w}" for w in result["warnings"]]
+    if result["status"] != "ok":
+        out += ["Try:"] + [f"  nexus_broker audit ask {log} '{x}'" for x in result["examples"][:5]]
+    click.echo(clean("\n".join(out)))
+
+
 @main.group()
 def policy() -> None:
     """Policy tools."""
