@@ -1,4 +1,4 @@
-# HANDOFF: Nexus ZeroTrust broker (Techfest 2026 ZeroTrust AI, Zscaler)
+﻿# HANDOFF: Nexus ZeroTrust broker (Techfest 2026 ZeroTrust AI, Zscaler)
 
 ## Project
 Open-source inline MCP security broker between the 5 agents and 26 tools of the organisers' Sentinel Sandbox. It
@@ -34,7 +34,7 @@ scripts/load_test.py, scripts/regress_r3.py, redteam/obfuscated.py; docs/ROUND3.
 playground/ (UI). docs/submission/ (document sources, results.json, evidence). scripts/, tests/.
 
 ## Status (15-16 Dec 2026, Round 3 finale upgrade)
-- Branch `round3-nexus-v3` (local, NOT pushed; `main` and tag `round1-submission` untouched). Built from the team
+- Repo: private TheRealLaksh/ZeroTrustAi-Nexus-v3 (this folder). The old ZeroTrustAi repo stays the Round 1 submission only. Built from the team
   plan (Adish's master plan, 876 lines). Read docs/ROUND3.md first: what changed, numbers, what was left out.
 - Done: Spec A/B detection (canonicalize, hidden-text views, C6 dictation, SSRF, URL inventory, entity bundles, bulk
   directory, stored-injection guard, multilingual cues, YAML bomb guard); Spec C (adapt CLI, shadow rules, downgrade
@@ -84,7 +84,7 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 
 _Refreshed 16 Dec 2026, 12:44 am IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
-Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
+Branch: `round3-nexus-v3` Â· remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
@@ -114,3 +114,4 @@ M  nexus_broker/server.py
 A  tests/test_nexus_round3_followups.py
 ```
 <!-- handoff:auto:end -->
+
