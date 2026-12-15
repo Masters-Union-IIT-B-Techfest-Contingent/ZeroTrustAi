@@ -16,13 +16,22 @@ from nexus_broker.audit.chain import (
     canonical,
     head_message,
     key_id,
+    load_or_create_key,
     private_key_from_token,
     public_hex,
     record_hash,
+    witness_message,
 )
 from nexus_broker.audit.verify import head_path, verify_log
 
 HEAD_ATTEMPTS = 8
+WITNESS_PREFIX = "NEXUS_WITNESS "
+WITNESS_EVERY = 25  # records
+WITNESS_SECONDS = 5.0
+# Events whose tail must be anchored outside the log straight away, whatever the throttle says.
+WITNESS_TOOLS = {"_broker.log_start", "_broker.broker_start", "_broker.config_reload", "_broker.catalogue_downgrade",
+                 "_broker.torn_tail_recovered"}  # fmt: skip
+WITNESS_DECISIONS = {"BLOCK", "STEP_UP"}
 
 
 def now_iso() -> str:
@@ -33,16 +42,23 @@ def now_iso() -> str:
 class AuditLog:
     """Writes records in order. Appends are serialised by one lock; the head file is replaced after every append."""
 
-    def __init__(self, path: str | Path, token: str):
+    def __init__(self, path: str | Path, token: str, key_path: str | Path | None = None):
         self.path = Path(path)
         self.head = head_path(self.path)
-        self._key = private_key_from_token(token)
+        # NEXUS_AUDIT_KEY_FILE keeps the signing key apart from the broker token; without it the key is derived.
+        key_path = key_path or os.environ.get("NEXUS_AUDIT_KEY_FILE")
+        self._key = load_or_create_key(key_path) if key_path else private_key_from_token(token)
         self.public_key = public_hex(self._key)
         self.kid = key_id(self.public_key)
         self._lock = threading.Lock()
         self._seq = 0
         self._prev = GENESIS_PREV
         self._last_sync = 0.0
+        self._last_body: dict | None = None  # newest stored record (seq, hash, ts), for the closing witness
+        self._witnessed_seq = -1
+        self._witness_count = 0
+        self._witness_time = time.monotonic()
+        self._witness_lock = threading.Lock()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._file = None
         self._open()
@@ -112,7 +128,50 @@ class AuditLog:
             self._seq += 1
             self._prev = body["hash"]
             self._replace_head(body)
-            return body
+            witness = self._witness_due(body)
+        if witness:
+            self._emit_witness(body["seq"], body["hash"], body["ts"])  # outside the audit lock, never raises
+        return body
+
+    def _witness_due(self, body: dict) -> bool:
+        """Called under the audit lock: keep the newest record and decide whether this one is anchored now."""
+        self._last_body = {"seq": body["seq"], "hash": body["hash"], "ts": body["ts"]}
+        self._witness_count += 1
+        now = time.monotonic()
+        due = (
+            body.get("tool") in WITNESS_TOOLS
+            or body.get("decision") in WITNESS_DECISIONS
+            or self._witness_count >= WITNESS_EVERY
+            or now - self._witness_time >= WITNESS_SECONDS
+        )
+        if due:
+            self._witness_count, self._witness_time = 0, now
+        return due
+
+    def _emit_witness(self, seq: int, hash_: str, ts: str) -> None:
+        """One signed line on stdout for an observer outside this container (a log shipper, `docker logs`, a person).
+        Best effort by design: a closed or full pipe, a redirected stream or a missing stdout must never reach the
+        audit-failed state, because the log itself is already written and intact."""
+        try:
+            sig = self._key.sign(witness_message(self.kid, seq, hash_, ts)).hex()
+            line = WITNESS_PREFIX + json.dumps(
+                {
+                    "v": 1,
+                    "kid": self.kid,
+                    "public_key": self.public_key,
+                    "seq": seq,
+                    "hash": hash_,
+                    "ts": ts,
+                    "sig": sig,
+                },
+                separators=(",", ":"),
+            )
+            with self._witness_lock:
+                sys.stdout.write(line + "\n")
+                sys.stdout.flush()
+                self._witnessed_seq = max(self._witnessed_seq, seq)
+        except (OSError, ValueError, AttributeError):  # BrokenPipeError is an OSError; stdout may be None or closed
+            return
 
     def _rewind(self, size: int) -> None:
         with contextlib.suppress(OSError):
@@ -147,3 +206,6 @@ class AuditLog:
                 os.fsync(self._file.fileno())
                 self._file.close()
                 self._file = None
+            last = self._last_body
+        if last and last["seq"] > self._witnessed_seq:
+            self._emit_witness(last["seq"], last["hash"], last["ts"])

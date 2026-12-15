@@ -19,6 +19,7 @@ from typing import Any
 import yaml
 
 from nexus_broker import __version__, canonicalize, dictation, dlp, finance, outbound, provenance, redact, scorer, ssrf
+from nexus_broker import taxonomy
 from nexus_broker.state import RunState
 from nexus_broker.audit.chain import canonical
 from nexus_broker.audit.log import AuditLog
@@ -1466,6 +1467,8 @@ class Engine:
         if call.agent == "unverified":
             record["claimed_agent"] = event.get("claimed_agent")
             record["policy_ids"] = ["identity.unverified"]
+        if record["decision"] != "ALLOW":  # framework ids only where something happened: keeps /soc tails small
+            record["taxonomy"] = taxonomy.tags(record["policy_ids"])
         try:
             if self.audit_failed:
                 raise OSError("audit still failing")

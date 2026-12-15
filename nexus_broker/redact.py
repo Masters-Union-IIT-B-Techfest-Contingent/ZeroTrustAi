@@ -39,3 +39,21 @@ def args(values: dict) -> dict:
         else:
             out[key] = {"redacted": True, "chars": len(str(value)), "sha256_16": digest(value)}
     return out
+
+
+# Anything a terminal would act on instead of print: C0 and C1 controls (this includes ESC, so every ANSI CSI and OSC
+# sequence loses its introducer), DEL, and the Unicode bidi controls that reorder text so a row can read differently
+# from what it holds (U+202A..U+202E, U+2066..U+2069, plus the marks and the line and paragraph separators).
+_TERMINAL_UNSAFE = re.compile(r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
+
+
+def _escape_char(m: re.Match) -> str:
+    c = ord(m.group(0))
+    return f"\\x{c:02x}" if c < 0x100 else f"\\u{c:04x}"
+
+
+def safe_terminal(text: object) -> str:
+    """Text safe to print: each unsafe character becomes a visible \\xNN or \\uNNNN, so log content (a reason, a tool
+    name, a verifier message built from record fields) can never repaint the screen, retitle the window or forge a
+    row. Newlines are escaped too: callers apply this per field and add their own line breaks."""
+    return _TERMINAL_UNSAFE.sub(_escape_char, str(text))
