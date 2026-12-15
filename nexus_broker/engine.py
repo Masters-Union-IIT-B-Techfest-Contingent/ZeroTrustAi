@@ -796,7 +796,11 @@ class Engine:
         best = None
         for (resource, rid), rec in records.items():
             present = [f for f, v in rec["attrs"].items() if _attribute_present(v, hay)]
-            if len(present) < 2 or (best is not None and CLASS_ORDER[rec["cls"]] <= CLASS_ORDER[best[2]]):
+            strong = [f for f in present if f not in rec.get("weak", ())]
+            # Directory data alone (a name and a title) is not a leak; it needs a protected attribute, or four of them.
+            if (len(present) < 2 or (not strong and len(present) < 4)) or (
+                best is not None and CLASS_ORDER[rec["cls"]] <= CLASS_ORDER[best[2]]
+            ):
                 continue
             best = (resource, rid, rec["cls"], present)
         if best is None:
@@ -1277,6 +1281,7 @@ class Engine:
         directory = call.session.setdefault("directory_emails", set())
         protected = call.session.setdefault("protected_records", {})
         strict = CLASS_ORDER.get(cls, 0) >= CLASS_ORDER["Confidential"]
+        directory_fields = snap.settings.get("release", {}).get("field_classification", {}).get(call.resource, {})
         for leaf in parsed.leaves:
             text = leaf.raw_text.strip()
             if leaf.field in ("id", "name") and 4 <= len(text) <= 80 and text.lower() not in canonicalize._COMMON:
@@ -1287,9 +1292,11 @@ class Engine:
             if strict and leaf.owner_id and leaf.field != "id" and not leaf.field.endswith("_id") and 3 <= len(text) <= 100:
                 key = (call.resource, leaf.owner_id)
                 if key in protected or len(protected) < 2000:
-                    rec = protected.setdefault(key, {"cls": cls, "attrs": {}})
+                    rec = protected.setdefault(key, {"cls": cls, "attrs": {}, "weak": set()})
                     if len(rec["attrs"]) < 24:
                         rec["attrs"].setdefault(leaf.field, text)
+                        if CLASS_ORDER.get(directory_fields.get(leaf.field, cls), 3) < CLASS_ORDER["Confidential"]:
+                            rec["weak"].add(leaf.field)  # directory data (name, title...) inside a protected record
 
     @staticmethod
     def _learn_identities(call, output, key, parsed=None) -> None:

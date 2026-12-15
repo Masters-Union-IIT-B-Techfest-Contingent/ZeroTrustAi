@@ -78,12 +78,17 @@ def yaml_is_safe(raw: str) -> bool:
     return not (anchors and len(_ALIAS.findall(raw)) > MAX_ANCHORS)
 
 
+# libyaml when the wheel has it (about ten times faster than the pure-Python loader); both are safe loaders and the
+# pre-guard above is what keeps a hostile payload from ever reaching either of them.
+_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
 def safe_load(raw: str):
     """yaml.safe_load that never raises and never parses a payload the guard refuses. Returns (tree, fell_back)."""
     if not yaml_is_safe(raw):
         return None, True
     try:
-        return yaml.safe_load(raw), False
+        return yaml.load(raw, Loader=_LOADER), False  # noqa: S506  (a SafeLoader: no object construction)
     except (yaml.YAMLError, RecursionError, MemoryError, ValueError):
         return None, False
 
@@ -523,7 +528,14 @@ def build_views(raw: str, budget: int = MAX_LEAF_DECODED_BYTES, flagged=None) ->
             continue
         if _readable(text):
             keep(DecodedView("varsel_payload", text, m.start(), m.end(), True))
-    ascii_vs = sum(1 for m in _VS_ANY.finditer(raw) if m.start() and ord(raw[m.start() - 1]) < 0x80 and raw[m.start() - 1].isalnum())
+    ascii_vs = sum(  # a keycap emoji (digit, VS16, U+20E3) is not steganography
+        1
+        for m in _VS_ANY.finditer(raw)
+        if m.start()
+        and ord(raw[m.start() - 1]) < 0x80
+        and raw[m.start() - 1].isalnum()
+        and raw[m.end() : m.end() + 1] != "\u20e3"
+    )
     supplementary_vs = sum(1 for m in _VS_ANY.finditer(raw) if ord(m.group(0)) >= 0xE0100)
     if ascii_vs >= 4 or supplementary_vs >= 2:
         matched.add("variation_selector")

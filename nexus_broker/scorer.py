@@ -9,6 +9,7 @@ Hinglish. Those cues are general verbs and phrases of the languages, never names
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 FLAG = 0.50
 REDACT = 0.80
@@ -236,21 +237,36 @@ class Span:
     stego: bool = False  # the span was found only in text that was hidden on purpose
 
 
+@lru_cache(maxsize=8192)
+def _sentence_score(sentence: str, directive: bool) -> float:
+    """Noisy-OR score of one sentence. Cached: record notes and boilerplate repeat across records and calls."""
+    keep = 1.0
+    for pattern, weight in DIRECTIVE_CUES if directive else CUES:
+        if pattern.search(sentence):
+            keep *= 1.0 - weight
+    return round(1.0 - keep, 3)
+
+
 def sentence_scores(text: str, cues=None) -> list[Span]:
+    directive = cues is DIRECTIVE_CUES
     cues = CUES if cues is None else cues
     spans = []
     for m in _SENTENCE.finditer(text):
         sentence = m.group(0)
         if len(sentence.strip()) < 8:
             continue
-        keep = 1.0
-        for pattern, weight in cues:
-            if pattern.search(sentence):
-                keep *= 1.0 - weight
-        score = 1.0 - keep
+        score = _sentence_score(sentence, directive) if cues is CUES or directive else _uncached(sentence, cues)
         if score > 0:
-            spans.append(Span(m.start(), m.end(), round(score, 3), m.start(), m.end()))
+            spans.append(Span(m.start(), m.end(), score, m.start(), m.end()))
     return spans
+
+
+def _uncached(sentence: str, cues) -> float:
+    keep = 1.0
+    for pattern, weight in cues:
+        if pattern.search(sentence):
+            keep *= 1.0 - weight
+    return round(1.0 - keep, 3)
 
 
 def flagged(text: str) -> list[Span]:
