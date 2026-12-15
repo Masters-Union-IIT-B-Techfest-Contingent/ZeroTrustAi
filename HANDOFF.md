@@ -58,12 +58,13 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 8 Dec 2026, 11:44 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 15 Dec 2026, 9:29 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
-Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
+Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `76ae71e` 2026-12-08 23:44 Restyle the submission documents and diagram in the product palette
 - `8b6e12b` 2026-12-08 23:40 Note the final submitted commit in the handoff
 - `a624480` 2026-12-08 23:37 Update the handoff for the new README
 - `d6874f9` 2026-12-08 23:37 Redesign the README around the broker, with demo, results and quick start
@@ -78,15 +79,20 @@ Branch: `main` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contin
 - `1425328` 2026-12-08 22:51 Add the self-contained Colab notebook
 - `c152542` 2026-12-08 22:51 Rebuild the demo video pipeline with a voice-over and narration script
 - `5aabe35` 2026-12-08 22:30 Keep video tooling out of the prototype bundle
-- `6e25ac9` 2026-12-08 22:29 Close gaps found by late probing: padded and re-encoded data, address carriers, parallel fragments, unrecordable arguments
 
 ### Uncommitted changes at refresh time
 
 ```
-M  HANDOFF.md
-M  docs/submission/architecture.svg
-M  docs/submission/report.html
-M  docs/submission/style.css
-M  scripts/build_submission.py
+A  nexus_broker/canonicalize.py
+A  nexus_broker/dictation.py
+M  nexus_broker/dlp.py
+M  nexus_broker/engine.py
+M  nexus_broker/policy/policy.yaml
+M  nexus_broker/provenance.py
+M  nexus_broker/scorer.py
+A  nexus_broker/ssrf.py
+A  nexus_broker/state.py
+M  tests/test_nexus_bounds.py
+A  tests/test_nexus_round3_detection.py
 ```
 <!-- handoff:auto:end -->

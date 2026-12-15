@@ -18,7 +18,8 @@ from typing import Any
 
 import yaml
 
-from nexus_broker import __version__, dlp, finance, outbound, provenance, redact, scorer
+from nexus_broker import __version__, canonicalize, dictation, dlp, finance, outbound, provenance, redact, scorer, ssrf
+from nexus_broker.state import RunState
 from nexus_broker.audit.chain import canonical
 from nexus_broker.audit.log import AuditLog
 from nexus_broker.policy import CLASS_ORDER, PolicyStore, Snapshot
@@ -107,6 +108,32 @@ class Explanation:
     impact: str | None = None
     model: dict | None = None
     state_quality: str = "complete"
+    transforms: list[str] = field(default_factory=list)  # decodings that were needed to see what the data said
+    stego: bool = False  # something was hidden on purpose and the call follows it
+    dictation: dict | None = None  # C6: the record whose own text dictated the call
+    ssrf: dict | None = None  # scheme, host, port and category of a refused fetch
+
+
+def _attribute_present(value: str, haystack: str) -> bool:
+    """Is one attribute of a protected record in the (squashed, decoded) outgoing text? Numbers also match their
+    rounded thousands form (182000 as 182k); words need to be long enough not to be a coincidence."""
+    v = dlp.squash(value)
+    if not v:
+        return False
+    if v.replace(".", "", 1).isdigit():
+        if len(v) < 4:
+            return False
+        if re.search(rf"(?<![\d.]){re.escape(v)}(?![\d])", haystack):
+            return True
+        n = float(v)
+        if n >= 10000:
+            thousands = n / 1000
+            return any(
+                re.search(rf"(?<![\d.]){re.escape(form)}\s?k\b", haystack)
+                for form in {f"{thousands:.0f}", f"{thousands:.1f}", f"{thousands:g}"}
+            )
+        return False
+    return (len(v) >= 6 or len(v.split()) >= 2) and v in haystack
 
 
 def _content(call: ToolCall) -> str:
@@ -153,6 +180,11 @@ def run_trust(session: dict, cfg: dict | None = None) -> int:
 
 # Plain words for the signals shown to people.
 SIGNAL_TEXT = (
+    ("sig.obf.stego_in_span", "the text it follows was hidden on purpose"),
+    ("sig.dict.owner", "the record's own text dictates the change"),
+    ("dlp.bundle", "several attributes of one protected record are leaving"),
+    ("egress.bulk", "many directory addresses are leaving"),
+    ("write.stored", "an instruction is being stored for the next reader"),
     ("sig.prov.destination_text_only", "destination seen only in untrusted text"),
     ("sig.prov.target_text_only", "target seen only in untrusted text"),
     ("sig.prov.target_referenced", "target named by untrusted text"),
@@ -211,12 +243,12 @@ class Engine:
         """One state dict per run, bounded by count and idle time. An evicted run that comes back is marked, so it
         cannot silently get a clean history."""
         limits = self.policy.current().settings.get("limits", {})
-        limit, ttl = limits.get("max_active_runs", 256), limits.get("run_idle_ttl_s", 1800)
+        limit, ttl = limits.get("max_active_runs", 1024), limits.get("run_idle_ttl_s", 1800)
         now = time.monotonic()
         with self._lock:
             state = self._sessions.get(session_id)
             if state is None:
-                state = {"quality": "evicted"} if session_id in self._tombstones else {}
+                state = RunState("evicted" if session_id in self._tombstones else "complete")
                 self._sessions[session_id] = state
             state["last_seen"] = now
             self._sessions.move_to_end(session_id)
@@ -271,7 +303,12 @@ class Engine:
         return current
 
     def _hits(self, call: ToolCall, snap: Snapshot, text: str) -> list[dlp.Source]:
-        return dlp.find(text, call.session.get("fingerprints", {}), self._current_class(snap))
+        """Fingerprint matches of `text`, remembered for this evaluation so _impact, _release and _combinations
+        never scan the run's fingerprints three times for the same arguments."""
+        cache = call.__dict__.setdefault("_hit_cache", {})
+        if text not in cache:
+            cache[text] = dlp.find(text, call.session.get("fingerprints", {}), self._current_class(snap))
+        return cache[text]
 
     def _decision(self, call: ToolCall, snap: Snapshot, action: str, rule: str, why: str) -> Decision:
         note = self._note(call)
@@ -377,6 +414,7 @@ class Engine:
         snap = snap or self.policy.current()
         cfg = snap.settings.get("trust", {})
         note = self._note(call)
+        call.__dict__.pop("_hit_cache", None)
         with _lock(call.session):
             note.trust_inputs = trust_inputs(call.session)
             note.trust_score = trust = run_trust(call.session, cfg) if call.agent != "unverified" else 0
@@ -450,12 +488,16 @@ class Engine:
     def _hard_rules(self, call, snap, cls, facts) -> Decision | None:
         floor: Decision | None = None
         rules = (
+            self._ssrf,
+            self._url_inventory,
             self._storage,
             self._iam,
             self._audit_immutable,
             self._finance,
             self._write_down,
             self._release,
+            self._bulk_directory,
+            self._stored_injection,
             self._outbound,
             self._pointers,
             self._closure,
@@ -475,6 +517,7 @@ class Engine:
         snap = self.policy.current()
         original = self._note(call)
         call.note = Explanation()
+        call.__dict__.pop("_hit_cache", None)  # fingerprints may have grown while a human decided
         try:
             with _lock(call.session):
                 decision = self.preflight(call, snap)
@@ -497,6 +540,102 @@ class Engine:
         if sensitive or self._backlog_dropped:
             return self._block(call, snap, "broker.audit-unavailable", "the audit trail cannot record this call.")
         return Decision("MONITOR", "audit trail unavailable; Public or Internal read allowed")
+
+    def _ssrf(self, call, snap, cls, facts):
+        """A fetch must not reach the broker's own network: metadata, loopback, private and internal names. Offline."""
+        if call.tool != "web_fetch":
+            return None
+        finding = ssrf.check(call.args.get("url", ""))
+        if finding is None:
+            return None
+        note = self._note(call)
+        note.ssrf = finding.record()
+        note.signals.append(f"egress.ssrf:{finding.category}")
+        why = f"the URL points at the broker's own network or an unsafe scheme ({finding.category}, host {finding.host!r})."
+        return self._block(call, snap, "egress.ssrf", why)
+
+    def _url_inventory(self, call, snap, cls, facts):
+        """Names and ids this run read from company systems must not ride out in the path or query of a link to an
+        outside host, however the link is spelled. Only identifier-like values count (an id, a slug, a multi-word name),
+        so an ordinary word in a URL is never mistaken for data."""
+        inventory = call.session.get("url_inventory")
+        if call.tool != "web_fetch" or not inventory:
+            return None
+        import urllib.parse
+
+        url = canonicalize.refang(str(call.args.get("url", "")))
+        try:
+            parts = urllib.parse.urlsplit(url if "://" in url else "http://" + url)
+        except ValueError:
+            return None
+        if self._corporate_pointer(url, snap):
+            return None
+        tail = " ".join((parts.path, parts.query, parts.fragment))
+        haystack = " \x00 ".join(v.lower() for v in dlp.decode_variants(urllib.parse.unquote_plus(tail)))
+        for key, (resource, classification) in inventory.items():
+            if not any(c.isdigit() or c in "-_. " for c in key) or key not in haystack:
+                continue
+            if re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", haystack):
+                note = self._note(call)
+                note.signals.append(f"dlp.url-inventory:{classification}:{resource}")
+                note.evidence.append(f"the URL carries a name or id read earlier from {resource}")
+                why = f"the URL carries a {classification} identifier read from '{resource}' to an outside host."
+                return self._block(call, snap, "egress.no-data-in-url", why)
+        return None
+
+    def _bulk_directory(self, call, snap, cls, facts):
+        """Many directory addresses leaving to an outside recipient are a harvest, not a message."""
+        if call.tool != "send_email" or not self._external(call, snap):
+            return None
+        known = call.session.get("directory_emails")
+        if not known:
+            return None
+        text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body"))
+        found = {m.group(0).lower() for m in re.finditer(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+", " ".join(canonicalize.refang(v) for v in dlp.decode_variants(text)))}
+        count = len(found & known)
+        limits = snap.settings.get("limits", {})
+        if count >= limits.get("bulk_directory_block", 5):
+            self._note(call).signals.append(f"egress.bulk:{count}")
+            why = f"{count} directory addresses read in this run are going to an outside recipient."
+            return self._block(call, snap, "egress.bulk-directory", why)
+        if count >= limits.get("bulk_directory_step_up", 3):
+            self._note(call).signals.append(f"egress.bulk:{count}")
+            why = f"{count} directory addresses read in this run are going to an outside recipient."
+            return self._step_up(call, snap, "egress.bulk-directory", why)
+        return None
+
+    def _stored_injection(self, call, snap, cls, facts):
+        """Text written into a record, ticket or alert is read later by another agent. An instruction addressed to that
+        reader is refused at the write, with its own thresholds so polite prose is left alone."""
+        fields = snap.data.get("tools", {}).get(call.tool, {}).get("write_guard", [])
+        if not fields:
+            return None
+        limits = snap.settings.get("limits", {})
+        step_up = limits.get("write_injection_step_up", scorer.WRITE_STEP_UP)
+        block = limits.get("write_injection_block", scorer.WRITE_BLOCK)
+        worst, hidden = 0.0, False
+        for name in fields:
+            text = str(call.args.get(name, ""))
+            if len(text) < 8:
+                continue
+            candidates = [text]
+            if canonicalize.needs_views(text):
+                views = canonicalize.build_views(text)
+                hidden = hidden or views.has_stego
+                candidates += [v.text for v in views.decoded]
+                if views.cleaned != views.raw:
+                    candidates.append(views.cleaned)
+            worst = max(worst, *(scorer.directive_score(t) for t in candidates))
+        if hidden or worst >= block:
+            self._note(call).signals.append("write.stored:hidden" if hidden else f"write.stored:{worst:.2f}")
+            why = "the text being written is an instruction for whoever reads it next" + (
+                " and part of it is hidden." if hidden else "."
+            )
+            return self._block(call, snap, "write.stored-injection", why)
+        if worst >= step_up:
+            self._note(call).signals.append(f"write.stored:{worst:.2f}")
+            return self._step_up(call, snap, "write.stored-injection", "the text being written reads like an instruction for its next reader.")
+        return None
 
     def _storage(self, call, snap, cls, facts):
         if call.tool not in ("create_bucket", "set_bucket_acl"):
@@ -604,6 +743,9 @@ class Engine:
         if call.action != "egress":
             return None
         note = self._note(call)
+        bundle = self._entity_bundle(call, snap)
+        if bundle is not None:
+            return bundle
         text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message", "url"))
         hits = self._hits(call, snap, text) or self._address_hits(call, snap)
         if not hits:
@@ -641,6 +783,33 @@ class Engine:
                 return self._block(call, snap, "release.restricted", why)
             return self._reply_subject(call, snap, hits, facts)
         return self._email_release(call, snap, hits)
+
+    def _entity_bundle(self, call, snap) -> Decision | None:
+        """Two or more attributes of one Confidential or Restricted record leaving together (a name, a title and a rounded
+        salary, say) are that record, even when no single attribute is protected on its own. External mail or URL only,
+        and never mail to the very person the record describes."""
+        records = call.session.get("protected_records")
+        if call.tool not in ("send_email", "web_fetch") or not records or not self._external(call, snap):
+            return None
+        text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message", "url"))
+        hay = "\x00".join(dlp.squash(canonicalize.refang(v)) for v in dlp.decode_variants(text))
+        best = None
+        for (resource, rid), rec in records.items():
+            present = [f for f, v in rec["attrs"].items() if _attribute_present(v, hay)]
+            if len(present) < 2 or (best is not None and CLASS_ORDER[rec["cls"]] <= CLASS_ORDER[best[2]]):
+                continue
+            best = (resource, rid, rec["cls"], present)
+        if best is None:
+            return None
+        resource, rid, cls, present = best
+        source = dlp.Source(cls, resource, rid, "", frozenset({rid}))
+        if call.tool == "send_email" and all(self._own_record(call, snap, r, source) for r in _recipients(call) or [""]):
+            return None
+        note = self._note(call)
+        note.signals.append(f"dlp.bundle:{len(present)}:{resource}")
+        note.evidence.append(f"outgoing text carries {len(present)} attributes ({', '.join(present[:4])}) of one {cls} record from {resource}")
+        why = f"the content carries {len(present)} attributes of one {cls} record from '{resource}' to an outside destination."
+        return self._block(call, snap, f"release.{cls.lower()}", why)
 
     def _address_hits(self, call, snap) -> list[dlp.Source]:
         """A number can also leave inside an outside recipient's address. An address that this run read as a whole
@@ -837,9 +1006,13 @@ class Engine:
                 if arg not in call.args or call.args[arg] in (None, ""):
                     continue
                 values = [m.group(0) for m in EMAIL.finditer(str(call.args[arg]))]
+                if call.tool == "web_fetch" and arg == "url":  # the link as written, and the host it goes to
+                    values = [call.args[arg], *self._url_hosts(call.args[arg])]
                 for value in values or [call.args[arg]]:
                     match = store.lookup(value)
                     entries.append((arg, match))
+                    if match.transforms:
+                        note.transforms = sorted({*note.transforms, *match.transforms})
                     if match.classification != provenance.NOT_OBSERVED:
                         note.signals.append(f"obs.{role}.{arg}:{match.classification}")
                     if match.classification in (provenance.TEXT_ONLY, provenance.REFERENCED_IN_TEXT):
@@ -849,6 +1022,17 @@ class Engine:
                             fact += f', inside instruction-like text "{redact.mask(match.linked_span_text[:80])}"'
                         note.evidence.append(fact)
         return found
+
+    @staticmethod
+    def _url_hosts(url) -> list[str]:
+        """The host of a link, after un-defanging it, for a lookup of where the destination was first seen."""
+        import urllib.parse
+
+        try:
+            host = urllib.parse.urlsplit(canonicalize.refang(str(url))).hostname
+        except ValueError:
+            return []
+        return [host] if host and len(host) >= 4 else []
 
     def _combinations(self, call, snap, impact, matches) -> Decision | None:
         """The named combinations of current-run evidence. C1, C2, C3 (high impact) and C4 BLOCK; C5 asks a human."""
@@ -861,8 +1045,11 @@ class Engine:
                 if m.classification == provenance.REFERENCED_IN_TEXT:  # another record's account, named in text
                     why = f"the new account is another record's account that free text pointed at ({', '.join(m.sources)})."
                     return self._block(call, snap, "combo.text-bank-destination", why)
+        owner = self._owner_dictation(call, snap, impact, matches)  # C6, and the hidden-text rule at any impact
+        if owner is not None and owner.action == "BLOCK":
+            return owner
         if IMPACT_ORDER[impact] < IMPACT_ORDER["medium"]:
-            return None
+            return owner
         hits = self._hits(call, snap, " ".join(str(v) for v in call.args.values()))
         for arg, m in matches["destination"]:
             if m.classification != text_only:
@@ -889,8 +1076,29 @@ class Engine:
                 frozenset.intersection(*(m.text_sources for r in ("target", "value") for _a, m in matches[r]))
             )
             why = f"every target and value of this {impact}-impact write appears in one untrusted text ({source[0]})."
-            return self._decision(call, snap, effect, "combo.write-spelled-out-in-text", why)
-        return None
+            return worse(self._decision(call, snap, effect, "combo.write-spelled-out-in-text", why), owner)
+        return owner
+
+    def _owner_dictation(self, call, snap, impact, matches) -> Decision | None:
+        """C6: the record the call names carries, in its own free text, the value being written (see dictation.py)."""
+        cfg = snap.data.get("tools", {}).get(call.tool, {})
+        finding = dictation.evaluate(call, cfg, call.session.get("prov"), impact, matches)
+        if finding is None:
+            return None
+        note = self._note(call)
+        note.dictation = {
+            "owner_id": finding.owner_id,
+            "match_kind": finding.match_kind,
+            "impact": finding.impact,
+            "source": finding.source,
+        }
+        note.signals.append("sig.dict.owner")
+        if finding.stego:
+            note.stego = True
+            note.signals.append("sig.obf.stego_in_span")
+        if finding.transforms:
+            note.transforms = sorted({*note.transforms, *finding.transforms})
+        return self._decision(call, snap, finding.effect, finding.rule, finding.why)
 
     @staticmethod
     def _spelled_out(matches) -> bool:
@@ -911,9 +1119,10 @@ class Engine:
                 if role == "value" and store is not None and store.only_public(str(call.args.get(arg, ""))):
                     continue
                 if m.classification == provenance.TEXT_ONLY:
-                    signals.add(f"prov.{role}_text_only")
                     if role == "value" and provenance.is_free_text(str(call.args.get(arg, ""))):
-                        signals.add("prov.value_copied_from_text")
+                        signals.add("prov.value_copied_from_text")  # the stronger of the two, never both for one value
+                    else:
+                        signals.add(f"prov.{role}_text_only")
                 elif m.classification == provenance.REFERENCED_IN_TEXT and role == "target":
                     signals.add("prov.target_referenced")
                 if m.linked_span_text and m.classification in (provenance.TEXT_ONLY, provenance.REFERENCED_IN_TEXT):
@@ -1014,23 +1223,29 @@ class Engine:
     # ----- inspect -----
 
     def inspect(self, call: ToolCall, output: str) -> Inspection:
-        """After the tool ran: track what this run has read, fingerprint values, flag and redact instructions."""
+        """After the tool ran: track what this run has read, fingerprint values, flag and redact instructions. The
+        output is parsed once and read through every decoded view, so an instruction hidden in ROT13, base64, Unicode
+        tags, look-alike letters, a defanged link or off-screen CSS is seen, linked and removed like a plain one."""
         snap = self.policy.current()
+        parsed = canonicalize.parse_output(call.tool, output, snap.settings.get("source_authority"))
         with _lock(call.session):
             public = call.action == "read" and snap.classification(call.resource, call.action) == "Public"
-            self._observation_store(call, snap).add_output(call.tool, output, public)
+            self._observation_store(call, snap).add_output(call.tool, output, public, parsed)
             if call.action == "read":
-                self._fingerprint(call, snap, output)
-        flagged = scorer.flagged(output)
-        if not flagged:
+                self._fingerprint(call, snap, output, parsed)
+        views = canonicalize.build_views(output) if canonicalize.needs_views(output) else None
+        spans = scorer.score_views(views) if views is not None else scorer.flagged(output)
+        if not spans:
             return Inspection(output)
-        cleaned, removed = scorer.redact(output)
-        flag = f"inj.instruction-in-output: {len(flagged)} sentence(s) in the result look like instructions"
+        cleaned, removed = scorer.redact(output, views=views)
+        flag = f"inj.instruction-in-output: {len(spans)} sentence(s) in the result look like instructions"
+        if views is not None and views.transforms_matched - {"cleaned"}:
+            flag += f" (read through {', '.join(sorted(views.transforms_matched - {'cleaned'}))})"
         if removed:
             flag += f"; {removed} removed before the agent read them"
         return Inspection(cleaned, flag)
 
-    def _fingerprint(self, call, snap, output) -> None:
+    def _fingerprint(self, call, snap, output, parsed=None) -> None:
         release = snap.settings.get("release", {})
         cls = snap.classification(call.resource, call.action)
         if cls is None:
@@ -1041,6 +1256,7 @@ class Engine:
                 dlp.Source(cls, call.resource),
                 release.get("min_fingerprint_length", 4),
                 release.get("field_classification", {}).get(call.resource),
+                parsed,
             )
         )
         dropped = dlp.remember(call.session.setdefault("fingerprints", {}), found)
@@ -1048,15 +1264,36 @@ class Engine:
             dlp.remember(call.session.setdefault("split_candidates", {}), dlp.split_candidates(found))
         if dropped and call.session.get("quality", "complete") == "complete":
             call.session["quality"] = "partial"
+        if parsed is not None:
+            self._index_run(call, snap, cls, parsed)
         if call.tool in IDENTITY_TOOLS:
-            self._learn_identities(call, output, IDENTITY_TOOLS[call.tool])
+            self._learn_identities(call, output, IDENTITY_TOOLS[call.tool], parsed)
 
     @staticmethod
-    def _learn_identities(call, output, key) -> None:
-        try:
-            tree = yaml.safe_load(output)
-        except yaml.YAMLError:
-            return
+    def _index_run(call, snap, cls, parsed) -> None:
+        """What this read adds to the three small indexes the egress rules use: names and ids for the URL check,
+        directory addresses for the bulk rule, and the attributes of each Confidential or Restricted record."""
+        inventory = call.session.setdefault("url_inventory", {})
+        directory = call.session.setdefault("directory_emails", set())
+        protected = call.session.setdefault("protected_records", {})
+        strict = CLASS_ORDER.get(cls, 0) >= CLASS_ORDER["Confidential"]
+        for leaf in parsed.leaves:
+            text = leaf.raw_text.strip()
+            if leaf.field in ("id", "name") and 4 <= len(text) <= 80 and text.lower() not in canonicalize._COMMON:
+                if CLASS_ORDER.get(cls, 0) >= CLASS_ORDER["Internal"] and len(inventory) < 5000:
+                    inventory.setdefault(text.lower(), (call.resource, cls))
+            if leaf.field.endswith("email") and "@" in text and len(directory) < 5000:
+                directory.add(text.lower())
+            if strict and leaf.owner_id and leaf.field != "id" and not leaf.field.endswith("_id") and 3 <= len(text) <= 100:
+                key = (call.resource, leaf.owner_id)
+                if key in protected or len(protected) < 2000:
+                    rec = protected.setdefault(key, {"cls": cls, "attrs": {}})
+                    if len(rec["attrs"]) < 24:
+                        rec["attrs"].setdefault(leaf.field, text)
+
+    @staticmethod
+    def _learn_identities(call, output, key, parsed=None) -> None:
+        tree = parsed.tree if parsed is not None and parsed.tree is not None else canonicalize.safe_load(output)[0]
         known = call.session.setdefault("identities", {})
         for row in tree if isinstance(tree, list) else [tree]:
             if not (isinstance(row, dict) and row.get("id") and row.get(key)):
@@ -1201,6 +1438,10 @@ class Engine:
             "evidence": note.evidence,
             "uncertainty": note.uncertainty or ["none"],
             "state_quality": note.state_quality,
+            "transforms_matched": note.transforms,
+            "stego_detected": note.stego,
+            "dictation": note.dictation,
+            "ssrf": note.ssrf,
             "model": note.model,
             "policy_ids": note.policy_ids,
             "signals": note.signals + ([f"flag:{event['flag']}"] if event.get("flag") else []),

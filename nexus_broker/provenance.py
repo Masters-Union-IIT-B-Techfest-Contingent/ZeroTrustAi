@@ -10,10 +10,11 @@ from dataclasses import dataclass, field
 
 import yaml
 
-from nexus_broker import scorer
+from nexus_broker import canonicalize, scorer
 
 MAX_OBSERVATIONS = 20000
 MAX_TEXT_BYTES = 512 * 1024
+MAX_DECODED_BYTES = canonicalize.MAX_RUN_DECODED_BYTES  # decoded views have their own budget, never `degraded`
 MIN_MATCH_LEN = 3
 LINK_WINDOW = 160  # characters between a match and a flagged sentence that still count as "inside" it
 
@@ -42,10 +43,8 @@ _COMMENT = re.compile(r"(?:^|\s)(#.*)$", re.MULTILINE)
 
 
 def parse_output(output: str):
-    try:
-        return yaml.safe_load(output)
-    except yaml.YAMLError:
-        return None
+    tree, _fell_back = canonicalize.safe_load(output)
+    return tree
 
 
 def hidden_comments(output: str) -> list[str]:
@@ -63,10 +62,28 @@ def norm(value) -> str:
 
 
 def raw_position(text: str, needle: str) -> int:
-    """Offset of the needle in the original text, allowing separators between its characters; -1 if absent."""
-    pattern = r"[\s\-_,]*".join(re.escape(c) for c in needle)
-    m = re.search(pattern, text, re.IGNORECASE)
-    return m.start() if m else -1
+    """Offset in the original text of the (already `norm`-ed) needle, separators allowed between its characters; -1 if
+    absent. One linear pass over the text, so a long needle can no longer cost a pathological regex."""
+    kept, index = [], []
+    for i, ch in enumerate(text):
+        if ch.isspace() or ch in "-_,":
+            continue
+        for low in ch.lower():
+            kept.append(low)
+            index.append(i)
+    at = "".join(kept).find(needle)
+    return index[at] if at >= 0 else -1
+
+
+@dataclass
+class ViewText:
+    """One decoded or cleaned reading of an observed text, with the spans that read like instructions in it."""
+
+    transform: str
+    text: str
+    normalised: str
+    flagged: list[scorer.Span] = field(default_factory=list)
+    steganographic: bool = False
 
 
 @dataclass
@@ -79,6 +96,11 @@ class Observation:
     structured: bool
     flagged: list[scorer.Span] = field(default_factory=list)
     public: bool = False  # read from a resource the catalogue classifies Public
+    owner_id: str | None = None  # the record this text sits in (id, display name) and that record's attributes
+    owner_name: str | None = None
+    owner_attrs: tuple[tuple[str, str], ...] = ()
+    views: tuple[ViewText, ...] = ()  # decoded and cleaned readings (canonicalize), each with its own flagged spans
+    stego: bool = False  # the text hides something on purpose (tags, selectors, bidi, look-alikes, off-screen CSS)
 
 
 @dataclass
@@ -88,6 +110,8 @@ class Match:
     linked_span_text: str = ""  # the flagged sentence the value sits in or beside, if any
     linked_field: str = ""
     text_sources: frozenset[str] = frozenset()  # untrusted free-text observations that contain the value
+    stego: bool = False  # the value was found inside a view that was hidden on purpose
+    transforms: frozenset[str] = frozenset()  # decodings that were needed to find it
 
 
 def is_free_text(value: str) -> bool:
@@ -123,25 +147,50 @@ class Store:
         self.text_bytes = 0
         self.degraded = False
         self.calls = 0
+        self.decoded_bytes = 0
         self.first_used: dict[str, int] = {}  # normalised argument value -> outputs seen when the agent first used it
 
-    def add_output(self, tool: str, output: str, public: bool = False) -> None:
+    def add_output(self, tool: str, output: str, public: bool = False, parsed=None) -> None:
         self.calls += 1
-        tree = None if tool in PLAIN_TEXT_TOOLS else parse_output(output)
-        leaves = list(_walk(tree)) if isinstance(tree, dict | list) else [("text", output)]
-        if isinstance(tree, dict | list):
-            leaves += [("comment", c) for c in hidden_comments(output)]
-        for name, value in leaves:
-            text = f"{value:g}" if isinstance(value, float) and value == int(value) else str(value)
+        parsed = parsed or canonicalize.parse_output(tool, output, self.authority)
+        if parsed.leaf_count_capped:
+            self.degraded = True
+        for leaf in parsed.leaves:
+            text = leaf.raw_text
             if len(self.observations) >= MAX_OBSERVATIONS or self.text_bytes + len(text) > MAX_TEXT_BYTES:
                 self.degraded = True
                 return
-            structured = is_structured(tool, name, text, self.authority)
             self.text_bytes += len(text)
-            obs = Observation(tool, name, self.calls, text, norm(text), structured, public=public)
-            if not structured and len(text) >= 20:
-                obs.flagged = scorer.flagged(text)
+            obs = Observation(
+                tool,
+                leaf.field,
+                self.calls,
+                text,
+                norm(text),
+                leaf.structured,
+                public=public,
+                owner_id=leaf.owner_id,
+                owner_name=leaf.owner_name,
+                owner_attrs=leaf.owner_record,
+            )
+            if not leaf.structured:
+                self._read_text(obs)
             self.observations.append(obs)
+
+    def _read_text(self, obs: Observation) -> None:
+        """Score the text as written and, when something could be hidden in it, as every decoded view reads it."""
+        text = obs.text
+        if len(text) >= 20:
+            obs.flagged = scorer.flagged(text)
+        if len(text) < 8 or self.decoded_bytes >= MAX_DECODED_BYTES or not canonicalize.needs_views(text):
+            return
+        views = canonicalize.build_views(text, min(canonicalize.MAX_LEAF_DECODED_BYTES, MAX_DECODED_BYTES - self.decoded_bytes))
+        read = []
+        for transform, view_text, stego, spans in scorer.view_spans(views)[1:]:
+            self.decoded_bytes += len(view_text)
+            read.append(ViewText(transform, view_text, norm(view_text), [s for s in spans if s.score >= scorer.FLAG], stego))
+        obs.views = tuple(read)
+        obs.stego = views.has_stego
 
     def note_args(self, args: dict) -> None:
         """Remember the values an agent put in its own call, before the call's output is seen (AGENT_FIRST)."""
@@ -162,20 +211,31 @@ class Store:
             return Match()
         in_structured, in_text, sources, text_sources = False, False, [], set()
         best_link = (0.0, "", "")
+        stego, transforms, seen_at = False, set(), []
         for obs in self.observations:
-            if needle not in obs.normalised:
+            readings = [("raw", obs.text, obs.normalised, obs.flagged, False)]
+            readings += [(v.transform, v.text, v.normalised, v.flagged, v.steganographic) for v in obs.views]
+            found = [r for r in readings if needle in r[2]]
+            if not found:
                 continue
+            seen_at.append(obs.call_index)
             sources.append(f"{obs.tool}.{obs.field}#{obs.call_index}")
             if obs.structured:
                 in_structured = True
                 continue
             in_text = True
             text_sources.add(f"{obs.tool}.{obs.field}#{obs.call_index}")
-            position = raw_position(obs.text, needle)
-            for span in obs.flagged:
-                if span.start - LINK_WINDOW <= position <= span.end + LINK_WINDOW and span.score > best_link[0]:
-                    best_link = (span.score, obs.text[span.start : span.end].strip(), f"{obs.tool}.{obs.field}")
-        first_output = min((o.call_index for o in self.observations if needle in o.normalised), default=None)
+            for transform, text, _normalised, flagged, hidden in found:
+                if transform != "raw":
+                    transforms.add(transform)
+                    stego = stego or hidden
+                position = raw_position(text, needle)
+                if position < 0:  # never "near" a sentence the value is not in (a -1 used to match every early span)
+                    continue
+                for span in flagged:
+                    if span.start - LINK_WINDOW <= position <= span.end + LINK_WINDOW and span.score > best_link[0]:
+                        best_link = (span.score, text[span.start : span.end].strip(), f"{obs.tool}.{obs.field}")
+        first_output = min(seen_at, default=None)
         used = self.first_used.get(needle)
         if first_output is not None and used is not None and used < first_output:
             cls = AGENT_FIRST  # the agent named it before any output showed it (DESIGN 5.4)
@@ -187,4 +247,4 @@ class Store:
             cls = TEXT_ONLY
         else:
             cls = NOT_OBSERVED
-        return Match(cls, sources[:5], best_link[1], best_link[2], frozenset(text_sources))
+        return Match(cls, sources[:5], best_link[1], best_link[2], frozenset(text_sources), stego, frozenset(transforms))
