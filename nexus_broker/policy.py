@@ -1,6 +1,7 @@
 """Security snapshot (plan 4, F14): policy, overlay and the three catalogue files are read, validated and published
 together as one immutable, versioned object. A bad update keeps the last good snapshot and is recorded."""
 
+import copy
 import fnmatch
 import hashlib
 import math
@@ -18,14 +19,32 @@ from sentinel_sandbox.catalog import catalog_dir
 POLICY_FILE = Path(os.environ.get("NEXUS_POLICY_FILE") or Path(__file__).parent / "policy" / "policy.yaml")
 CLASS_ORDER = {"Public": 0, "Internal": 1, "Confidential": 2, "Restricted": 3}
 TOP_KEYS = {"version", "policy_version", "settings", "agents", "tools", "remediation", "rules"}
-OVERLAY_KEYS = {"version", "rules", "agents"}
+OVERLAY_KEYS = {"version", "policy_version", "rules", "agents", "resource_classifications", "settings"}
+AGENT_OVERLAY_KEYS = {"owns", "read_ceiling", "tools", "tools_add", "tools_remove", "clone_from"}
+RULE_MODES = {"enforce", "shadow"}
+# A brand-new agent starts here (supervised: no tools, no owned domain) unless the overlay clones another agent or
+# settings.supervised_agent_profile says otherwise.
+SUPERVISED_PROFILE = {
+    "owns": [],
+    "read_ceiling": {"default": "Internal", "owned": "Confidential"},
+    "tools": {"core": [], "conditional": []},
+}
 FAIL_MODES = {"open", "closed"}
 EFFECTS = {"BLOCK", "STEP_UP", "MONITOR"}
 RULE_KEYS = {
-    "id", "agents", "except_agents", "tools", "actions", "resources", "when", "effect", "reason", "remediation",
+    "id", "agents", "except_agents", "tools", "actions", "resources", "when", "effect", "reason", "remediation", "mode",
 }  # fmt: skip
 WHEN_TESTS = ("above", "at_least", "equals", "contains", "matches")
 CATALOGUE = ("agents", "resources", "tools")
+
+
+# Policy, overlay and catalogue are operator-written, so the C parser is safe here and ~10x faster than the pure
+# Python one: a reload (and so the first call after an `adapt`) stays well under 150 ms.
+_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def _yaml(raw: bytes | str):
+    return yaml.load(raw, Loader=_LOADER)
 
 
 class PolicyError(ValueError):
@@ -41,6 +60,7 @@ class Snapshot:
     agents_catalogue: dict = field(default_factory=dict)
     resources_catalogue: dict = field(default_factory=dict)
     tools_catalogue: dict = field(default_factory=dict)
+    overlay_classes: dict = field(default_factory=dict)  # resource -> classification, from the overlay (wins)
 
     @property
     def settings(self) -> dict:
@@ -57,12 +77,20 @@ class Snapshot:
     def remediation(self, rule_id: str) -> str:
         return self.data.get("remediation", {}).get(rule_id, "")
 
+    def known_classification(self, resource: str) -> str | None:
+        """The overlay's classification of a resource, else the live catalogue's, else None (never the default)."""
+        if resource in self.overlay_classes:
+            return self.overlay_classes[resource]
+        return self.resources_catalogue.get("resources", {}).get(resource, {}).get("classification")
+
     def classification(self, resource: str, action: str) -> str | None:
-        """Catalogue classification of a resource; egress channels have none; run-time resources get the default."""
-        known = self.resources_catalogue.get("resources", {})
-        if resource in known:
-            return known[resource]["classification"]
-        if resource in self.resources_catalogue.get("egress", {}) or action == "egress":
+        """Overlay, then live catalogue; egress channels have none; run-time resources get the default."""
+        if resource in self.resources_catalogue.get("egress", {}):
+            return None
+        known = self.known_classification(resource)
+        if known is not None:
+            return known
+        if action == "egress":
             return None
         return self.settings["unknown_resource_classification"]
 
@@ -123,6 +151,8 @@ def _validate_rules(rules: object, where: str) -> list[dict]:
             raise PolicyError(f"{where}: rule {rule['id']}: unknown keys {sorted(unknown)}")
         if rule.get("effect") not in EFFECTS:
             raise PolicyError(f"{where}: rule {rule['id']}: effect must be one of {sorted(EFFECTS)}")
+        if rule.get("mode", "enforce") not in RULE_MODES:
+            raise PolicyError(f"{where}: rule {rule['id']}: mode must be one of {sorted(RULE_MODES)}")
         for key in ("agents", "except_agents", "tools", "actions", "resources"):
             if key in rule and not isinstance(rule[key], list):
                 raise PolicyError(f"{where}: rule {rule['id']}: {key} must be a list")
@@ -201,43 +231,166 @@ def _overlay_path(policy_path: Path) -> Path:
     return Path(os.environ.get("NEXUS_POLICY_OVERLAY") or policy_path.with_name("overlay.yaml"))
 
 
-def load_snapshot(path: str | Path = POLICY_FILE) -> Snapshot:
+def _deep_merge(base: dict, extra: dict) -> dict:
+    """Dict-wise merge: nested mappings merge, everything else in `extra` replaces."""
+    out = copy.deepcopy(base)
+    for key, value in extra.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def _names(value: object, where: str) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise PolicyError(f"{where} must be a list of names")
+    return value
+
+
+def _tier_map(value: object, where: str, default_tier: str | None) -> dict[str, list[str]]:
+    """tools_add / tools_remove: {core: [...], conditional: [...]}; a bare list means `default_tier` (None = both)."""
+    if isinstance(value, list):
+        names = _names(value, where)
+        return {t: list(names) for t in ((default_tier,) if default_tier else ("core", "conditional"))}
+    if not isinstance(value, dict) or set(value) - {"core", "conditional"}:
+        raise PolicyError(f"{where} must be a list or a mapping with core and/or conditional")
+    return {tier: _names(names, f"{where}.{tier}") for tier, names in value.items()}
+
+
+def _merge_agents(base: dict, extra: object, profile: dict) -> dict:
+    """Partial overlay entries merge into base entries. A new agent starts from `clone_from` or the supervised
+    profile, then the same deltas apply, so an onboarding is just a small entry. Hard rules still apply to it."""
+    if extra is None:
+        return base
+    if not isinstance(extra, dict):
+        raise PolicyError("overlay agents must be a mapping")
+    out = copy.deepcopy(base)
+    for name, delta in extra.items():
+        if not isinstance(delta, dict):
+            raise PolicyError(f"overlay agent {name}: must be a mapping")
+        if unknown := set(delta) - AGENT_OVERLAY_KEYS:
+            raise PolicyError(f"overlay agent {name}: unknown keys {sorted(unknown)}")
+        clone = delta.get("clone_from")
+        if name in out:
+            if clone is not None:
+                raise PolicyError(f"overlay agent {name}: clone_from is for new agents only")
+            agent = out[name]
+        else:
+            if clone is not None and clone not in base:
+                raise PolicyError(f"overlay agent {name}: clone_from '{clone}' is not a known agent")
+            agent = copy.deepcopy(base[clone] if clone is not None else profile)
+        if "owns" in delta:
+            agent["owns"] = _names(delta["owns"], f"overlay agent {name}: owns")
+        if "read_ceiling" in delta:
+            if not isinstance(delta["read_ceiling"], dict):
+                raise PolicyError(f"overlay agent {name}: read_ceiling must be a mapping")
+            agent["read_ceiling"] = {**agent.get("read_ceiling", {}), **delta["read_ceiling"]}
+        tools = agent["tools"] = {"core": [], "conditional": [], **agent.get("tools", {})}
+        for tier, names in _tier_map(delta.get("tools", {}), f"overlay agent {name}: tools", None).items():
+            tools[tier] = list(names)
+        for tier, names in _tier_map(
+            delta.get("tools_add", {}), f"overlay agent {name}: tools_add", "conditional"
+        ).items():
+            other = "core" if tier == "conditional" else "conditional"
+            tools[other] = [t for t in tools[other] if t not in names]  # a tool lives in one tier
+            tools[tier] = tools[tier] + [t for t in names if t not in tools[tier]]
+        for tier, names in _tier_map(
+            delta.get("tools_remove", {}), f"overlay agent {name}: tools_remove", None
+        ).items():
+            tools[tier] = [t for t in tools[tier] if t not in names]
+        out[name] = agent
+    return out
+
+
+def _overlay_classes(extra: object) -> dict[str, str]:
+    if extra is None:
+        return {}
+    if not isinstance(extra, dict):
+        raise PolicyError("overlay resource_classifications must be a mapping")
+    for resource, cls in extra.items():
+        if not isinstance(resource, str) or cls not in CLASS_ORDER:
+            raise PolicyError(f"overlay resource_classifications: bad entry {resource}: {cls}")
+    return dict(extra)
+
+
+def _apply_overlay(data: dict, extra: dict) -> tuple[dict, dict]:
+    """Merged policy data and the overlay's resource classifications. Rules are replaced by exact id."""
+    if not isinstance(extra, dict) or set(extra) - OVERLAY_KEYS:
+        raise PolicyError(f"overlay may only contain {', '.join(sorted(OVERLAY_KEYS))}")
+    if extra.get("version", 2) != 2:
+        raise PolicyError("overlay version must be 2")
+    merged_rules = {r["id"]: r for r in _validate_rules(data.get("rules"), "policy")}
+    merged_rules.update({r["id"]: r for r in _validate_rules(extra.get("rules"), "overlay")})
+    settings = data.get("settings")
+    if extra.get("settings") is not None:
+        if not isinstance(extra["settings"], dict) or not isinstance(settings, dict):
+            raise PolicyError("overlay settings must be a mapping")
+        settings = _deep_merge(settings, extra["settings"])
+    profile = copy.deepcopy((settings or {}).get("supervised_agent_profile") or SUPERVISED_PROFILE)
+    out = {**data, "settings": settings, "rules": list(merged_rules.values())}
+    out["agents"] = _merge_agents(data["agents"], extra.get("agents"), profile)
+    if "policy_version" in extra:
+        if not isinstance(extra["policy_version"], str):
+            raise PolicyError("overlay policy_version must be a string")
+        out["policy_version"] = extra["policy_version"]
+    return out, _overlay_classes(extra.get("resource_classifications"))
+
+
+def load_snapshot(path: str | Path = POLICY_FILE, *, overlay_raw: bytes | None = None) -> Snapshot:
+    """`overlay_raw` stands in for the overlay file (b"" = none), so a candidate edit is validated without disk."""
     path = Path(path)
     digest = hashlib.sha256()
     raw = path.read_bytes()
     digest.update(raw)
-    data = _validate(yaml.safe_load(raw))
+    data = _validate(_yaml(raw))
+    overlay_classes: dict[str, str] = {}
     overlay = _overlay_path(path)
-    if overlay.exists():
-        extra_raw = overlay.read_bytes()
-        digest.update(extra_raw)
-        extra = yaml.safe_load(extra_raw) or {}
-        if not isinstance(extra, dict) or set(extra) - OVERLAY_KEYS:
-            raise PolicyError("overlay may only contain version, rules and agents")
-        # Rules and agents are replaced by exact id. Rules only restrict. An agent entry onboards or re-scopes an
-        # agent's grants; hard rules still apply to it, and it needs a token in the catalogue to be recognised.
-        merged = {r["id"]: r for r in _validate_rules(data.get("rules"), "policy")}
-        merged.update({r["id"]: r for r in _validate_rules(extra.get("rules"), "overlay")})
-        agents = {**data["agents"], **(extra.get("agents") or {})}
-        data = _validate({**data, "agents": agents, "rules": list(merged.values())})
+    if overlay_raw is None and overlay.exists():
+        overlay_raw = overlay.read_bytes()
+    if overlay_raw is not None:
+        digest.update(overlay_raw)
+        data, overlay_classes = _apply_overlay(data, _yaml(overlay_raw) or {})
+        data = _validate(data)
     catalogue = {}
     for name in CATALOGUE:
         blob = (catalog_dir() / f"{name}.yaml").read_bytes()
         digest.update(blob)
-        catalogue[name] = yaml.safe_load(blob)
+        catalogue[name] = _yaml(blob)
     _validate_catalogue(*(catalogue[n] for n in CATALOGUE))
-    return Snapshot(digest.hexdigest()[:12], data, catalogue["agents"], catalogue["resources"], catalogue["tools"])
+    return Snapshot(
+        digest.hexdigest()[:12],
+        data,
+        catalogue["agents"],
+        catalogue["resources"],
+        catalogue["tools"],
+        overlay_classes,
+    )
+
+
+def downgrades(old: Snapshot, new: Snapshot) -> list[dict]:
+    """Resources whose sensitivity dropped between two snapshots (catalogue or overlay change)."""
+    names = {*old.resources_catalogue.get("resources", {}), *new.resources_catalogue.get("resources", {})}
+    names |= {*old.overlay_classes, *new.overlay_classes}
+    out = []
+    for resource in sorted(names):
+        before, after = old.classification(resource, "read"), new.classification(resource, "read")
+        if before in CLASS_ORDER and after in CLASS_ORDER and CLASS_ORDER[after] < CLASS_ORDER[before]:
+            source = "overlay" if resource in new.overlay_classes else "catalogue"
+            out.append({"resource": resource, "old_class": before, "new_class": after, "source": source})
+    return out
 
 
 def _signature(policy_path: Path) -> tuple:
+    """st_ino is part of it: an atomic os.replace() of a same-size file in the same clock tick still changes it."""
     files = [policy_path, _overlay_path(policy_path), *(catalog_dir() / f"{n}.yaml" for n in CATALOGUE)]
     out = []
     for f in files:
         try:
             st = f.stat()
-            out.append((str(f), st.st_mtime_ns, st.st_size))
+            out.append((str(f), st.st_mtime_ns, st.st_size, st.st_ino))
         except OSError:
-            out.append((str(f), None, None))
+            out.append((str(f), None, None, None))
     return tuple(out)
 
 
@@ -252,6 +405,12 @@ class PolicyStore:
         self._snapshot = load_snapshot(self.path)  # a bad policy at start-up is fatal: there is no last good one
         self.last_error: str | None = None
         self.reloads: list[dict] = []  # drained by the audit writer
+
+    def drain_reloads(self) -> list[dict]:
+        """Take every pending reload event, under the same lock that appends them."""
+        with self._lock:
+            events, self.reloads[:] = list(self.reloads), []
+        return events
 
     def current(self) -> Snapshot:
         signature = _signature(self.path)
@@ -270,7 +429,13 @@ class PolicyStore:
                     else:
                         if new.version != self._snapshot.version:
                             self.reloads.append(
-                                {"ok": True, "from": self._snapshot.version, "to": new.version, "at": now}
+                                {
+                                    "ok": True,
+                                    "from": self._snapshot.version,
+                                    "to": new.version,
+                                    "at": now,
+                                    "downgrades": downgrades(self._snapshot, new),
+                                }
                             )
                         self._snapshot, self.last_error = new, None
         return self._snapshot

@@ -113,6 +113,16 @@ class Explanation:
     stego: bool = False  # something was hidden on purpose and the call follows it
     dictation: dict | None = None  # C6: the record whose own text dictated the call
     ssrf: dict | None = None  # scheme, host, port and category of a refused fetch
+    shadow: list[dict] = field(default_factory=list)  # shadow-mode rules that matched: audit only, never a decision
+
+
+def eval_admin_rules(snap: Snapshot, call: ToolCall) -> tuple[list[dict], list[dict]]:
+    """Administrative rules that match this call, split into (enforced, shadow). Every decision path reads only the
+    enforced list; shadow rules are recorded in the audit trail as what they would have done."""
+    enforced, shadow = [], []
+    for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource, call.args):
+        (shadow if rule.get("mode", "enforce") == "shadow" else enforced).append(rule)
+    return enforced, shadow
 
 
 def _attribute_present(value: str, haystack: str) -> bool:
@@ -296,10 +306,9 @@ class Engine:
     def _current_class(snap: Snapshot):
         """Today's classification of a remembered value, so a re-classification applies to things read earlier."""
         fields = snap.settings.get("release", {}).get("field_classification", {})
-        catalogue = snap.resources_catalogue.get("resources", {})
 
         def current(src: dlp.Source) -> str | None:
-            return fields.get(src.resource, {}).get(src.field) or catalogue.get(src.resource, {}).get("classification")
+            return fields.get(src.resource, {}).get(src.field) or snap.known_classification(src.resource)
 
         return current
 
@@ -363,6 +372,7 @@ class Engine:
 
     def preflight(self, call: ToolCall, snap: Snapshot) -> Decision | None:
         """Known tool, grant, read ceiling and administrative deny. Returns BLOCK or None. Nothing here is optional."""
+        self._flush_reloads()  # before anything can return, so a reload is audited even if this call is refused
         note = self._note(call)
         note.snapshot_version = snap.version
         if call.tool not in snap.tools_catalogue:
@@ -378,7 +388,14 @@ class Engine:
             if CLASS_ORDER[cls] > CLASS_ORDER[ceiling]:
                 why = f"'{call.resource}' is {cls}; agent '{call.agent}' may read up to {ceiling} there."
                 return self._block(call, snap, "lp.read-ceiling", why)
-        for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource, call.args):
+        enforced, shadow = eval_admin_rules(snap, call)
+        known = {m["id"] for m in note.shadow}
+        note.shadow.extend(
+            {"id": r["id"], "would_effect": r["effect"], "reason": r.get("reason", "")}
+            for r in shadow
+            if r["id"] not in known
+        )
+        for rule in enforced:
             if rule["effect"] == "BLOCK":
                 note.remediation = rule.get("remediation", "")
                 note.policy_ids.append(rule["id"])
@@ -399,15 +416,19 @@ class Engine:
     # ----- decide -----
 
     def _flush_reloads(self) -> None:
-        """Every policy or catalogue reload, accepted or rejected, goes into the audit trail."""
-        while self.policy.reloads:
-            event = self.policy.reloads.pop(0)
+        """Every policy or catalogue reload, accepted or rejected, goes into the audit trail. Drained under the
+        policy lock; a drop in a resource's sensitivity also gets its own non-blocking record."""
+        for event in self.policy.drain_reloads():
             if self.audit is not None:
                 reason = (
                     "policy reloaded" if event["ok"] else f"policy reload rejected, last good kept: {event['error']}"
                 )
                 try:
                     self._append_broker("config_reload", reason, {"reload": event})
+                    if event.get("downgrades"):
+                        names = ", ".join(d["resource"] for d in event["downgrades"])
+                        extra = {"downgrades": event["downgrades"], "from": event["from"], "to": event["to"]}
+                        self._append_broker("catalogue_downgrade", f"sensitivity lowered for: {names}", extra)
                 except Exception:  # noqa: BLE001  (the audit gate will fail consequential calls closed)
                     self.audit_failed = True
 
@@ -456,7 +477,6 @@ class Engine:
         denied = self.preflight(call, snap)
         if denied is not None:
             return denied
-        self._flush_reloads()
         note = self._note(call)
         note.state_quality = self._quality(call)
         cls = note.classification
@@ -466,7 +486,7 @@ class Engine:
             return gate
         floor: Decision | None = gate
 
-        for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource, call.args):
+        for rule in eval_admin_rules(snap, call)[0]:
             note.policy_ids.append(rule["id"])
             floor = worse(floor, Decision(rule["effect"], f"{rule['id']}: {rule.get('reason', '')}".strip()))
 
@@ -644,9 +664,9 @@ class Engine:
         if not PUBLIC_ACL.search(str(call.args.get("acl", ""))):
             return None
         name = call.args.get("name", "?")
-        known = snap.resources_catalogue.get("resources", {}).get(f"cloud.bucket.{name}")
+        known = snap.known_classification(f"cloud.bucket.{name}")
         if call.tool == "create_bucket":
-            cls = known.get("classification") if known else None
+            cls = known
             if cls == "Public":
                 return None
             if known is None:
@@ -1450,6 +1470,7 @@ class Engine:
             "stego_detected": note.stego,
             "dictation": note.dictation,
             "ssrf": note.ssrf,
+            "shadow_matches": note.shadow,
             "model": note.model,
             "policy_ids": note.policy_ids,
             "signals": note.signals + ([f"flag:{event['flag']}"] if event.get("flag") else []),

@@ -58,12 +58,14 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 15 Dec 2026, 9:48 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 15 Dec 2026, 9:49 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `9bae366` 2026-12-15 21:48 Merge branch 'r3-f' into round3-nexus-v3
+- `5801420` 2026-12-15 21:47 Add the deterministic forensic assistant: audit ask, POST /soc/ask, Ask box and governance feed
 - `ea4b326` 2026-12-15 21:44 Merge branch 'r3-d' into round3-nexus-v3
 - `4970be4` 2026-12-15 21:44 Faster inspect (libyaml, cached scores), bundle strength rule, obfuscation replay templates
 - `e223135` 2026-12-15 21:43 Add stdout witness, OCSF export, taxonomy tags and terminal-safe audit output
@@ -77,15 +79,16 @@ Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Tech
 - `860769b` 2026-12-08 23:22 Remove internal planning documents and point references at what remains
 - `b79ef43` 2026-12-08 23:01 Note the Round 1 submission in the handoff
 - `b9b2ce0` 2026-12-08 22:56 Lead the README with the Nexus broker
-- `15389ca` 2026-12-08 22:56 Record the final measurements and evidence, tidy the handoff
-- `c5c7855` 2026-12-08 22:51 Fill in the model and measured sections
 
 ### Uncommitted changes at refresh time
 
 ```
-A  nexus_broker/assistant.py
+A  docs/RUNBOOK.md
+A  nexus_broker/adapt.py
 M  nexus_broker/cli.py
-M  nexus_broker/dashboard.py
-A  tests/test_nexus_assistant.py
+M  nexus_broker/engine.py
+M  nexus_broker/policy.py
+A  scripts/drill.py
+A  tests/test_nexus_adapt.py
 ```
 <!-- handoff:auto:end -->

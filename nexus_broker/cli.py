@@ -208,3 +208,8 @@ def policy_check(file: Path | None) -> None:
         click.echo(f"POLICY FAIL: {e}")
         sys.exit(1)
     click.echo(f"POLICY OK: version {snap.version}, {len(snap.agents)} agents")
+
+
+from nexus_broker.adapt import register
+
+register(main)
