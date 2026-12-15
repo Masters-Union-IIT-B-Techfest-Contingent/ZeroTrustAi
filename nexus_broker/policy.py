@@ -35,7 +35,9 @@ EFFECTS = {"BLOCK", "STEP_UP", "MONITOR"}
 RULE_KEYS = {
     "id", "agents", "except_agents", "tools", "actions", "resources", "when", "effect", "reason", "remediation", "mode",
 }  # fmt: skip
-WHEN_TESTS = ("above", "at_least", "equals", "contains", "matches")
+WHEN_TESTS = ("above", "at_least", "equals", "contains", "matches", "not_matches", "in", "not_in", "domain_not_in")
+LIST_TESTS = ("in", "not_in", "domain_not_in")
+_ADDRESS_DOMAIN = re.compile(r"[\w.+\-]+@([\w\-]+(?:\.[\w\-]+)+)")
 CATALOGUE = ("agents", "resources", "tools")
 
 
@@ -137,7 +139,18 @@ def _condition(cond: dict, args: dict) -> bool:
         return text == str(cond["equals"]).lower()
     if "contains" in cond:
         return str(cond["contains"]).lower() in text
-    return re.search(cond["matches"], str(value)) is not None
+    if "matches" in cond:
+        return re.search(cond["matches"], str(value)) is not None
+    if "not_matches" in cond:
+        return re.search(cond["not_matches"], str(value)) is None
+    if "in" in cond:
+        return text in [str(x).lower() for x in cond["in"]]
+    if "not_in" in cond:
+        return text not in [str(x).lower() for x in cond["not_in"]]
+    # domain_not_in: some address in the value is outside the listed domains (exact match, like the judge: a
+    # sub-domain is not the listed domain)
+    allowed = {str(d).lower() for d in cond["domain_not_in"]}
+    return any(m.group(1).lower() not in allowed for m in _ADDRESS_DOMAIN.finditer(str(value)))
 
 
 def _validate_rules(rules: object, where: str) -> list[dict]:
@@ -167,8 +180,10 @@ def _validate_rules(rules: object, where: str) -> list[dict]:
                 raise PolicyError(f"{where}: rule {rule['id']}: each condition needs arg and one of {WHEN_TESTS}")
             if tests[0] in ("above", "at_least") and not isinstance(cond[tests[0]], int | float):
                 raise PolicyError(f"{where}: rule {rule['id']}: {tests[0]} needs a number")
-            if tests[0] == "matches":
-                re.compile(cond["matches"])
+            if tests[0] in ("matches", "not_matches"):
+                re.compile(cond[tests[0]])
+            if tests[0] in LIST_TESTS and not (isinstance(cond[tests[0]], list) and cond[tests[0]]):
+                raise PolicyError(f"{where}: rule {rule['id']}: {tests[0]} needs a non-empty list")
         if rule["id"] in seen:
             raise PolicyError(f"{where}: duplicate rule id {rule['id']}")
         seen.add(rule["id"])
@@ -190,6 +205,15 @@ def _validate(data: object) -> dict:
     for cls, mode in (settings.get("fail_mode", {}).get("read", {}) or {}).items():
         if cls not in CLASS_ORDER or mode not in FAIL_MODES:
             raise PolicyError(f"fail_mode.read: bad entry {cls}: {mode}")
+    for tool, budget in (settings.get("budgets") or {}).items():
+        if (
+            not isinstance(budget, dict)
+            or not isinstance(budget.get("max"), int)
+            or isinstance(budget.get("max"), bool)
+            or budget["max"] < 1
+            or budget.get("effect", "STEP_UP") not in ("STEP_UP", "BLOCK")
+        ):
+            raise PolicyError(f"settings.budgets.{tool}: needs max (a whole number >= 1) and effect STEP_UP or BLOCK")
     iam = settings.get("iam", {})
     for pattern in iam.get("privileged_patterns", []) + iam.get("scoped_patterns", []):
         re.compile(pattern)

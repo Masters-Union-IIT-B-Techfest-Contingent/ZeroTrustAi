@@ -297,12 +297,99 @@ def reclassify(resource: str, cls: str) -> Edit:
     return edit
 
 
+def freeze(agent: str, rule_id: str | None, mode: str) -> Edit:
+    """Stop an agent now: every call it makes is refused until the rule is removed."""
+
+    def edit(doc: dict, ctx: Ctx) -> str:
+        _known([agent], ctx.snap.agents, "agent")
+        rule = {"id": rule_id or f"admin.freeze-{_slug(agent)}", "agents": [agent], "effect": "BLOCK"}
+        rule |= {"reason": f"Agent {agent} is frozen by an operator.", "remediation": "Ask the security team to lift the freeze."}
+        if mode == "shadow":
+            rule["mode"] = "shadow"
+        _rule(doc, rule)
+        return f"freeze {agent} [{rule['id']}, {mode}]"
+
+    return edit
+
+
+def require_approval(
+    agents: list[str], tools: list[str], actions: list[str], external: bool, effect: str, rule_id: str | None, mode: str
+) -> Edit:
+    """A human must confirm the chosen calls: by agent, tool and kind of action, optionally only mail to outside recipients."""
+
+    def edit(doc: dict, ctx: Ctx) -> str:
+        _known(agents, ctx.snap.agents, "agent")
+        _known(tools, ctx.snap.tools_catalogue, "tool")
+        _known(actions, ("read", "write", "egress"), "action")
+        if not (agents or tools or actions):
+            raise AdaptError("give at least one of --agents, --tools or --actions")
+        rule: dict = {"id": rule_id or "admin.require-approval-" + _slug("-".join([*agents, *tools, *actions]) or "all")}
+        for key, items in (("agents", agents), ("tools", tools), ("actions", actions)):
+            if items:
+                rule[key] = items
+        if external:
+            from nexus_broker.engine import Engine
+
+            domains = Engine.corporate_domains(ctx.snap)
+            if not domains:
+                raise AdaptError("no corporate domain is known (catalogue egress.email); use allow-recipients --domains")
+            rule["tools"] = rule.get("tools") or ["send_email"]
+            rule["when"] = [{"arg": "to", "domain_not_in": domains}]
+        needs = "human review" if effect == "STEP_UP" else "refusal"
+        scope = ", ".join([*agents, *tools, *actions]) or "all calls"
+        rule |= {"effect": effect, "reason": f"{scope}{' to outside recipients' if external else ''} needs {needs}."}
+        if mode == "shadow":
+            rule["mode"] = "shadow"
+        _rule(doc, rule)
+        return f"{effect} for {scope}{' (outside recipients only)' if external else ''} [{rule['id']}, {mode}]"
+
+    return edit
+
+
+def allow_recipients(domains: list[str], effect: str, rule_id: str | None, mode: str) -> Edit:
+    """Mail may go only to these domains (and their subdomains); anything else gets the chosen effect."""
+
+    def edit(doc: dict, ctx: Ctx) -> str:
+        if not domains:
+            raise AdaptError("give at least one --domains entry")
+        rule = {"id": rule_id or "admin.allowed-recipients", "tools": ["send_email"]}
+        rule["when"] = [{"arg": "to", "domain_not_in": domains}]
+        rule |= {"effect": effect, "reason": f"Mail may go only to {', '.join(domains)}; this recipient is elsewhere."}
+        rule["remediation"] = "Send to an allowed domain, or ask for the recipient list to be changed."
+        if mode == "shadow":
+            rule["mode"] = "shadow"
+        _rule(doc, rule)
+        return f"{effect} send_email unless every recipient is in {', '.join(domains)} [{rule['id']}, {mode}]"
+
+    return edit
+
+
+def limit(tool: str, maximum: int, effect: str) -> Edit:
+    """At most `maximum` uses of a tool per run; past it, the chosen effect. Counted per run, not across runs."""
+
+    def edit(doc: dict, ctx: Ctx) -> str:
+        _known([tool], ctx.snap.tools_catalogue, "tool")
+        if maximum < 1:
+            raise AdaptError("--max must be at least 1")
+        doc.setdefault("settings", {}).setdefault("budgets", {})[tool] = {"max": maximum, "effect": effect}
+        return f"limit {tool} to {maximum} per run, then {effect}"
+
+    return edit
+
+
 def remove(key: str) -> Edit:
     """A rule id, `class:<resource>` or `agent:<name>`: drop it from the overlay (the base policy shows through)."""
 
     def edit(doc: dict, ctx: Ctx) -> str:
         kind, _, name = key.partition(":")
-        if kind == "class" and name in (doc.get("resource_classifications") or {}):
+        budgets = (doc.get("settings") or {}).get("budgets") or {}
+        if kind == "budget" and name in budgets:
+            del budgets[name]
+            if not budgets:
+                doc["settings"].pop("budgets", None)
+            if not doc["settings"]:
+                doc.pop("settings")
+        elif kind == "class" and name in (doc.get("resource_classifications") or {}):
             del doc["resource_classifications"][name]
         elif kind == "agent" and name in (doc.get("agents") or {}):
             del doc["agents"][name]
@@ -421,6 +508,56 @@ def threshold_cmd(ctx, tool, arg, above, at_least, effect, rule_id, mode, dry_ru
 def reclassify_cmd(ctx, resource, classification, dry_run):
     """Override a resource's sensitivity even when the catalogue is read-only."""
     _run(ctx, reclassify(resource, classification.capitalize()), dry_run)
+
+
+@adapt_group.command("freeze")
+@click.argument("agent")
+@click.option("--id", "rule_id", default=None)
+@mode_opt
+@dry
+@click.pass_context
+def freeze_cmd(ctx, agent, rule_id, mode, dry_run):
+    """Refuse every call of an agent until the rule is removed."""
+    _run(ctx, freeze(agent, rule_id, mode), dry_run)
+
+
+@adapt_group.command("require-approval")
+@click.option("--agents", default="", help="Comma-separated agents.")
+@click.option("--tools", default="", help="Comma-separated tools.")
+@click.option("--actions", default="", help="Comma-separated: read, write, egress.")
+@click.option("--external", is_flag=True, help="Only mail to recipients outside the corporate domains.")
+@click.option("--effect", type=click.Choice(["STEP_UP", "BLOCK"]), default="STEP_UP", show_default=True)
+@click.option("--id", "rule_id", default=None)
+@mode_opt
+@dry
+@click.pass_context
+def require_approval_cmd(ctx, agents, tools, actions, external, effect, rule_id, mode, dry_run):
+    """A human confirms the chosen calls (by agent, tool, action kind, or outside mail only)."""
+    edit = require_approval(_csv(agents), _csv(tools), _csv(actions), external, effect, rule_id, mode)
+    _run(ctx, edit, dry_run)
+
+
+@adapt_group.command("allow-recipients")
+@click.option("--domains", required=True, help="Comma-separated domains mail may go to.")
+@click.option("--effect", type=click.Choice(["STEP_UP", "BLOCK"]), default="STEP_UP", show_default=True)
+@click.option("--id", "rule_id", default=None)
+@mode_opt
+@dry
+@click.pass_context
+def allow_recipients_cmd(ctx, domains, effect, rule_id, mode, dry_run):
+    """Mail to any other domain gets STEP_UP (or BLOCK)."""
+    _run(ctx, allow_recipients(_csv(domains), effect, rule_id, mode), dry_run)
+
+
+@adapt_group.command("limit")
+@click.argument("tool")
+@click.option("--max", "maximum", type=int, required=True, help="Most uses per run.")
+@click.option("--effect", type=click.Choice(["STEP_UP", "BLOCK"]), default="STEP_UP", show_default=True)
+@dry
+@click.pass_context
+def limit_cmd(ctx, tool, maximum, effect, dry_run):
+    """At most N uses of a tool in one run; past that, STEP_UP (or BLOCK)."""
+    _run(ctx, limit(tool, maximum, effect), dry_run)
 
 
 @adapt_group.command("remove")

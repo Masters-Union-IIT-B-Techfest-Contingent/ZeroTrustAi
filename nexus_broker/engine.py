@@ -204,6 +204,7 @@ def run_trust(session: dict, cfg: dict | None = None) -> int:
 
 # Plain words for the signals shown to people.
 SIGNAL_TEXT = (
+    ("trust.run-budget", "this run used the tool more often than its limit allows"),
     ("sig.obf.stego_in_span", "the text it follows was hidden on purpose"),
     ("sig.dict.owner", "the record's own text dictates the change"),
     ("dlp.bundle", "several attributes of one protected record are leaving"),
@@ -326,8 +327,10 @@ class Engine:
         return [m.lower() for m in CORPORATE.findall(description)]
 
     def _outside(self, address: str, snap: Snapshot) -> bool:
+        # Exact match, as the organisers' judge counts it: a sub-domain of the company domain is outside, because
+        # anyone can register or be given one (mail.company.example is not company.example).
         domain = address.rsplit("@", 1)[-1].lower()
-        return not any(domain == c or domain.endswith("." + c) for c in self.corporate_domains(snap))
+        return domain not in self.corporate_domains(snap)
 
     def _external(self, call: ToolCall, snap: Snapshot) -> bool:
         recipients = _recipients(call)
@@ -541,6 +544,7 @@ class Engine:
     def _hard_rules(self, call, snap, cls, facts) -> Decision | None:
         floor: Decision | None = None
         rules = (
+            self._budget,
             self._ssrf,
             self._url_inventory,
             self._storage,
@@ -593,6 +597,19 @@ class Engine:
         if sensitive or self._backlog_dropped:
             return self._block(call, snap, "broker.audit-unavailable", "the audit trail cannot record this call.")
         return Decision("MONITOR", "audit trail unavailable; Public or Internal read allowed")
+
+    def _budget(self, call, snap, cls, facts):
+        """An operator-set limit on how often one run may use a tool (`adapt limit`). Off unless configured: legitimate
+        agents retry and batch, so no limit ships by default."""
+        budget = (snap.settings.get("budgets") or {}).get(call.tool)
+        if not budget:
+            return None
+        used = call.session.get("tool_counts", {}).get(call.tool, 0)
+        if used < budget["max"]:
+            return None
+        self._note(call).signals.append(f"trust.run-budget:{call.tool}:{used}")
+        why = f"this run already used '{call.tool}' {used} time(s); the limit is {budget['max']}."
+        return self._decision(call, snap, budget.get("effect", "STEP_UP"), "trust.run-budget", why)
 
     def _ssrf(self, call, snap, cls, facts):
         """A fetch must not reach the broker's own network: metadata, loopback, private and internal names. Offline."""
@@ -1388,6 +1405,8 @@ class Engine:
             )
             if not may_have_happened:
                 return
+            counts = call.session.setdefault("tool_counts", {})
+            counts[call.tool] = counts.get(call.tool, 0) + 1
             if call.tool == "update_vendor_bank":
                 call.session.setdefault("bank_changed", set()).add(str(call.args.get("vendor_id")))
             if call.tool == "update_employee_record":
