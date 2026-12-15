@@ -170,3 +170,8 @@ remediation:
   egress.ssrf: "Fetch only public pages by name. Addresses inside the company network, loopback and cloud metadata are never fetched."
   egress.bulk-directory: "Do not send a list of directory addresses outside the company. Send only the address that was asked for."
   write.stored-injection: "Write facts, not instructions for whoever reads the record next. Remove the directive text and retry."
+  lp.unknown-tool: "Call a tool from the catalogue this agent was given; the broker does not pass on tools it does not know."
+  broker.engine-error: "The broker could not finish checking this call and fails closed. Retry once; if it repeats, report it to the operator."
+  identity.unverified: "Present the credential issued to this agent; the broker acts only for an identity it has verified."
+  release.own-record: "No action needed: this protected data went to the person it describes."
+  semantic.warning: "No action needed now; review the run if the local model keeps flagging the text this agent reads."
