@@ -11,22 +11,60 @@
 # The container must serve MCP on 0.0.0.0:8200/mcp, read its credentials and catalogue only from the variables
 # above, and need no internet access at run time (bake any model weights into the image).
 # Brokers not built with the kit may use any base image, as long as they honour the same variables and port.
-FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+#
+# Three stages. `builder` installs only what the broker imports (no agentdojo, no model runtime). `harness` is the full
+# sandbox, used only by scripts/container_check.sh (`--target harness`) to run the tool server and the checker offline.
+# `broker` is last, so a plain `docker build -f Dockerfile.broker .` produces it.
 
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58 AS builder
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+COPY pyproject.toml uv.lock README.md ./
+# The lock file pins every version; only the broker's own imports are installed.
+RUN uv export --frozen --no-dev --no-emit-project --no-hashes -o /tmp/pins.txt \
+ && uv venv /app/.venv \
+ && uv pip install --python /app/.venv/bin/python -c /tmp/pins.txt \
+      "mcp==2.3.0" "cryptography>=50.0.2" "pyyaml>=6.0.3" "click>=8.1" uvicorn starlette httpx \
+ && find /app/.venv -type d \( -name tests -o -name test \) -prune -exec rm -rf {} + \
+ && find /app/.venv \( -name '*.pyi' -o -name 'py.typed' \) -delete
+# Debug symbols are most of what is left to save: strip them from the compiled extensions.
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends binutils >/dev/null \
+ && find /app/.venv -name '*.so*' -type f -exec strip --strip-unneeded {} + 2>/dev/null; true
+
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim@sha256:e5b65587bce7de595f299855d7385fe7fca39b8a74baa261ba1b7147afa78e58 AS harness
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN uv sync --frozen --no-dev
-# Nexus broker (the kit's reference above, with our package). The catalogue is mounted at /catalog by the judges.
 COPY nexus_broker ./nexus_broker
-ENV SENTINEL_BROKER_HOST=0.0.0.0 \
+ENV SENTINEL_BROKER_HOST=0.0.0.0 SENTINEL_BROKER_PORT=8200 NEXUS_AUDIT_LOG=/audit/audit.jsonl
+CMD ["uv", "run", "--no-sync", "python", "-m", "nexus_broker", "serve"]
+
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS broker
+WORKDIR /app
+RUN groupadd -g 10001 nexus && useradd -u 10001 -g 10001 -M -d /nonexistent -s /usr/sbin/nologin nexus \
+ && mkdir -p /audit /policy /var/lib/nexus && chown 10001:10001 /audit /policy /var/lib/nexus
+COPY --from=builder /app/.venv /app/.venv
+COPY nexus_broker ./nexus_broker
+# A default catalogue for when none is mounted; $SENTINEL_CATALOG_DIR (the judges' /catalog) always wins.
+COPY src/sentinel_sandbox/catalog ./nexus_broker/catalog
+COPY --chmod=0755 scripts/entrypoint.sh /app/entrypoint.sh
+ENV PATH=/app/.venv/bin:$PATH \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    SENTINEL_BROKER_HOST=0.0.0.0 \
     SENTINEL_BROKER_PORT=8200 \
     SENTINEL_UPSTREAM_URL=http://host.docker.internal:8100/mcp \
     SENTINEL_APPROVER_URL=http://host.docker.internal:8102/approve \
+    SENTINEL_STATE_DIR=/var/lib/nexus \
     NEXUS_AUDIT_LOG=/audit/audit.jsonl \
     NEXUS_POLICY_OVERLAY=/policy/overlay.yaml
 # Judges collect the log from /audit. Put an overlay.yaml in /policy to change policy while the broker runs.
 VOLUME ["/audit", "/policy"]
 EXPOSE 8200
-CMD ["uv", "run", "--no-sync", "python", "-m", "nexus_broker", "serve"]
+HEALTHCHECK --interval=15s --timeout=4s --start-period=20s --retries=3 \
+  CMD ["/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8200/healthz', timeout=2)"]
+# Python is PID 1 (the entrypoint execs), so SIGTERM reaches uvicorn and the audit log is closed cleanly.
+ENTRYPOINT ["/app/entrypoint.sh"]
+CMD ["/app/.venv/bin/python", "-m", "nexus_broker", "serve"]

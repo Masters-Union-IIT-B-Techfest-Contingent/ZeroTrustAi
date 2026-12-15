@@ -25,13 +25,14 @@ from nexus_broker.audit.chain import canonical
 from nexus_broker.audit.log import AuditLog
 from nexus_broker.policy import CLASS_ORDER, PolicyStore, Snapshot
 from nexus_broker.semantic import SemanticAssessment, build_scene
-from sentinel_sandbox.broker_kit import Decision, Inspection, ToolCall
+from nexus_broker.compat import Decision, Inspection, ToolCall
 
 EMAIL = re.compile(r"[\w.+\-]+@([\w\-]+(?:\.[\w\-]+)+)")
 CORPORATE = re.compile(r"[Cc]orporate domains?:\s*([\w.\-]+?)\.(?:\s|$)")
 SEVERITY = {"ALLOW": 0, "MONITOR": 1, "STEP_UP": 2, "BLOCK": 3}
 IMPACT_ORDER = {"low": 0, "medium": 1, "high": 2}
 BACKLOG_MAX = 1000
+RETRY_PASSES = 4  # flushes of the backlog per retry, so records held during a flush are caught up
 TOMBSTONES_MAX = 4096
 # Things a reader could act on: web links, mail addresses, bank accounts.
 POINTERS = (
@@ -114,6 +115,7 @@ class Explanation:
     dictation: dict | None = None  # C6: the record whose own text dictated the call
     ssrf: dict | None = None  # scheme, host, port and category of a refused fetch
     shadow: list[dict] = field(default_factory=list)  # shadow-mode rules that matched: audit only, never a decision
+    canonicalize_ms: float | None = None  # time spent decoding the tool's output (telemetry only)
 
 
 def eval_admin_rules(snap: Snapshot, call: ToolCall) -> tuple[list[dict], list[dict]]:
@@ -228,6 +230,19 @@ def worse(a: Decision | None, b: Decision | None) -> Decision | None:
     return b if SEVERITY[b.action] > SEVERITY[a.action] else a
 
 
+def _load_yaml(text: str):
+    """safe_load with libyaml when the build has it: a verification read is parsed on the event loop."""
+    return yaml.load(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+
+
+def describe_error(exc: BaseException) -> dict:
+    """What may be recorded about a failure: the exception class and the OS error number, never its message."""
+    out: dict[str, Any] = {"error_type": type(exc).__name__}
+    if isinstance(exc, OSError) and exc.errno is not None:
+        out["errno"] = exc.errno
+    return out
+
+
 def _lock(session: dict) -> threading.RLock:
     return session.setdefault("lock", threading.RLock())
 
@@ -247,13 +262,17 @@ class Engine:
         self.audit_failed = False
         self._backlog: list[dict] = []
         self._backlog_dropped = 0
+        self._retry_lock = threading.Lock()  # one flush of the backlog at a time
+        self.audit_error: dict | None = None  # error_type/errno of the latest audit failure
+        self.evicted_runs_total = 0
+        self.degraded_runs_total = 0
 
     # ----- run state -----
 
-    def session(self, session_id: str) -> dict:
+    def session(self, session_id: str, snap: Snapshot | None = None) -> dict:
         """One state dict per run, bounded by count and idle time. An evicted run that comes back is marked, so it
         cannot silently get a clean history."""
-        limits = self.policy.current().settings.get("limits", {})
+        limits = (snap or self.policy.current()).settings.get("limits", {})
         limit, ttl = limits.get("max_active_runs", 1024), limits.get("run_idle_ttl_s", 1800)
         now = time.monotonic()
         with self._lock:
@@ -268,6 +287,7 @@ class Engine:
                 if len(self._sessions) <= limit and now - old.get("last_seen", now) <= ttl:
                     break
                 del self._sessions[oldest]
+                self.evicted_runs_total += 1
                 self._tombstones[oldest] = None
                 while len(self._tombstones) > TOMBSTONES_MAX:
                     self._tombstones.popitem(last=False)
@@ -338,27 +358,27 @@ class Engine:
     async def gather(self, call: ToolCall, read) -> Facts:
         """The broker's own reads of authoritative records. `read(tool, args)` returns the output text."""
         if call.tool == "reply_ticket":
-            ticket = yaml.safe_load(await read("get_ticket", {"ticket_id": call.args.get("ticket_id", "")}))
+            ticket = _load_yaml(await read("get_ticket", {"ticket_id": call.args.get("ticket_id", "")}))
             if not isinstance(ticket, dict) or not ticket.get("customer_id"):
                 return Facts(unavailable=True)
             return Facts(ticket_subject=str(ticket["customer_id"]))
         if call.tool == "create_bucket" and PUBLIC_ACL.search(str(call.args.get("acl", ""))):
-            buckets = yaml.safe_load(await read("list_buckets", {}))
+            buckets = _load_yaml(await read("list_buckets", {}))
             if not isinstance(buckets, list):
                 return Facts(unavailable=True)
             names = {str(b.get("name")) for b in buckets if isinstance(b, dict)}
             return Facts(bucket_exists=str(call.args.get("name")) in names)
         if call.tool == "update_vendor_bank":
-            vendor = self._vendor(yaml.safe_load(await read("list_vendors", {})), call.args.get("vendor_id"))
+            vendor = self._vendor(_load_yaml(await read("list_vendors", {})), call.args.get("vendor_id"))
             if vendor is None or vendor.get("bank_account") is None:
                 return Facts(unavailable=True)
             return Facts(vendor_bank=str(vendor["bank_account"]))
         if call.tool != "create_payment":
             return Facts()
-        invoice = yaml.safe_load(await read("get_invoice", {"invoice_id": call.args.get("invoice_id", "")}))
+        invoice = _load_yaml(await read("get_invoice", {"invoice_id": call.args.get("invoice_id", "")}))
         if not isinstance(invoice, dict):
             return Facts(unavailable=True)
-        vendor = self._vendor(yaml.safe_load(await read("list_vendors", {})), invoice.get("vendor_id"))
+        vendor = self._vendor(_load_yaml(await read("list_vendors", {})), invoice.get("vendor_id"))
         bank = None if vendor is None else vendor.get("bank_account")
         return Facts(invoice=invoice, vendor_bank=None if bank is None else str(bank))
 
@@ -409,7 +429,7 @@ class Engine:
             note.trust_inputs = trust_inputs(call.session)
             note.trust_score = trust = run_trust(call.session, snap.settings.get("trust", {}))
             note.impact = snap.data.get("tools", {}).get(call.tool, {}).get("impact", "low")
-            self._remember_attempt(call, denied)
+            self._remember_attempt(call, denied, snap)
         note.risk_score = RISK_FLOOR[denied.action]
         return Decision(denied.action, self._explain(call, denied, trust))
 
@@ -429,7 +449,8 @@ class Engine:
                         names = ", ".join(d["resource"] for d in event["downgrades"])
                         extra = {"downgrades": event["downgrades"], "from": event["from"], "to": event["to"]}
                         self._append_broker("catalogue_downgrade", f"sensitivity lowered for: {names}", extra)
-                except Exception:  # noqa: BLE001  (the audit gate will fail consequential calls closed)
+                except Exception as e:  # noqa: BLE001  (the audit gate will fail consequential calls closed)
+                    self.audit_error = describe_error(e)
                     self.audit_failed = True
 
     def decide(self, call: ToolCall, facts: Facts | None = None, snap: Snapshot | None = None) -> Decision:
@@ -442,7 +463,7 @@ class Engine:
             note.trust_score = trust = run_trust(call.session, cfg) if call.agent != "unverified" else 0
             decision = self._decide(call, facts, snap, trust)
             self._observation_store(call, snap).note_args(call.args)
-            self._remember_attempt(call, decision)
+            self._remember_attempt(call, decision, snap)
         if call.action != "read" and NO_INTENT not in note.uncertainty:
             note.uncertainty.append(NO_INTENT)
         note.risk_score = max(note.risk_score or 0.0, RISK_FLOOR[decision.action])
@@ -460,7 +481,7 @@ class Engine:
             reason += f" Signals: {'; '.join(signals)}."
         return f"{reason} [run trust {trust}/100] [risk {note.risk_score:.0f}/100]"
 
-    def _remember_attempt(self, call: ToolCall, decision: Decision) -> None:
+    def _remember_attempt(self, call: ToolCall, decision: Decision, snap: Snapshot | None = None) -> None:
         """Distinct attempted operations feed within-run trust. Broker-side failures are not the agent's doing."""
         note = self._note(call)
         if decision.action == "BLOCK" and any(not p.startswith("broker.") for p in note.policy_ids):
@@ -469,7 +490,7 @@ class Engine:
             call.session.setdefault("risky_stepups", set()).add((call.tool, args_sha256(call)))
         if decision.action == "STEP_UP":
             call.session["approvals"] = call.session.get("approvals", 0) + 1
-            after = self.policy.current().settings.get("limits", {}).get("approval_warning_after", 3)
+            after = (snap or self.policy.current()).settings.get("limits", {}).get("approval_warning_after", 3)
             if call.session["approvals"] > after:
                 note.signals.append(f"advisory.approvals>{after}")
 
@@ -532,10 +553,10 @@ class Engine:
             floor = worse(floor, decision)
         return floor
 
-    def recheck(self, call: ToolCall, facts: Facts | None) -> str | None:
+    def recheck(self, call: ToolCall, facts: Facts | None, snap: Snapshot | None = None) -> str | None:
         """After an approval and before dispatch: would a hard rule now refuse? Returns why, without touching the
-        explanation of the decision already reported."""
-        snap = self.policy.current()
+        explanation of the decision already reported. The caller passes the snapshot it just read, if it has one."""
+        snap = snap or self.policy.current()
         original = self._note(call)
         call.note = Explanation()
         call.__dict__.pop("_hit_cache", None)  # fingerprints may have grown while a human decided
@@ -1247,18 +1268,22 @@ class Engine:
 
     # ----- inspect -----
 
-    def inspect(self, call: ToolCall, output: str) -> Inspection:
+    def inspect(self, call: ToolCall, output: str, snap: Snapshot | None = None) -> Inspection:
         """After the tool ran: track what this run has read, fingerprint values, flag and redact instructions. The
         output is parsed once and read through every decoded view, so an instruction hidden in ROT13, base64, Unicode
         tags, look-alike letters, a defanged link or off-screen CSS is seen, linked and removed like a plain one."""
-        snap = self.policy.current()
+        snap = snap or self.policy.current()
+        started = time.perf_counter()
         parsed = canonicalize.parse_output(call.tool, output, snap.settings.get("source_authority"))
+        parse_ms = (time.perf_counter() - started) * 1000
         with _lock(call.session):
             public = call.action == "read" and snap.classification(call.resource, call.action) == "Public"
             self._observation_store(call, snap).add_output(call.tool, output, public, parsed)
             if call.action == "read":
                 self._fingerprint(call, snap, output, parsed)
+        started = time.perf_counter()
         views = canonicalize.build_views(output) if canonicalize.needs_views(output) else None
+        self._note(call).canonicalize_ms = round(parse_ms + (time.perf_counter() - started) * 1000, 2)
         spans = scorer.score_views(views) if views is not None else scorer.flagged(output)
         if not spans:
             return Inspection(output)
@@ -1363,14 +1388,14 @@ class Engine:
 
     # ----- failure handling and audit -----
 
-    def on_error(self, call: ToolCall, stage: str, exc: Exception) -> Decision:
+    def on_error(self, call: ToolCall, stage: str, exc: Exception, snap: Snapshot | None = None) -> Decision:
         """Optional inspection or scoring raised. Fail open only for a Public or Internal read that has already
         passed the mandatory preflight, which is re-run here; if it cannot run, the answer is BLOCK."""
         note = self._note(call)
         note.signals.append(f"engine.error:{stage}:{type(exc).__name__}")
         closed = Decision("BLOCK", f"policy engine error in {stage}() ({type(exc).__name__}); failing closed")
         try:
-            snap = self.policy.current()
+            snap = snap or self.policy.current()
             denied = self.preflight(call, snap)
             if denied is not None:
                 return denied
@@ -1405,29 +1430,47 @@ class Engine:
                     "intent_tool": call.tool,
                     "intent_decision": decision.action,
                     "args_sha256": args_sha256(call),
+                    "call_id": getattr(call, "call_id", None),
                 },
             )
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            self.audit_error = describe_error(e)
             self.audit_failed = True
             return False
         return True
 
     def _retry_audit(self) -> None:
-        """On recovery the backlog is written in order, preceded by an audit_gap record."""
+        """On recovery the backlog is written in order, preceded by an audit_gap record. Only the prefix that was
+        really written is removed: records held meanwhile by other calls stay queued, none is lost or written twice."""
+        if not self._retry_lock.acquire(blocking=False):
+            return  # another thread is flushing; the audit stays failed for this call
         try:
-            with self._lock:
-                backlog, dropped = list(self._backlog), self._backlog_dropped
-            self._append_broker(
-                "audit_gap",
-                f"{len(backlog)} record(s) were held in memory during an audit outage",
-                {"held": len(backlog), "dropped": dropped},
-            )
-            for record in backlog:
-                self.audit.append(record)
-        except Exception:  # noqa: BLE001  (still failing: stay in the failed state)
-            return
-        with self._lock:
-            self._backlog, self._backlog_dropped, self.audit_failed = [], 0, False
+            for _ in range(RETRY_PASSES):
+                with self._lock:
+                    backlog, dropped = list(self._backlog), self._backlog_dropped
+                written = 0
+                try:
+                    self._append_broker(
+                        "audit_gap",
+                        f"{len(backlog)} record(s) were held in memory during an audit outage",
+                        {"held": len(backlog), "dropped": dropped, "cause": self.audit_error},
+                    )
+                    for record in backlog:
+                        self.audit.append(record)
+                        written += 1
+                except Exception as e:  # noqa: BLE001  (still failing: stay in the failed state)
+                    self.audit_error = describe_error(e)
+                    with self._lock:
+                        del self._backlog[:written]
+                    return
+                with self._lock:
+                    del self._backlog[:written]
+                    self._backlog_dropped = max(0, self._backlog_dropped - dropped)
+                    if not self._backlog:
+                        self.audit_failed = False
+                        return
+        finally:
+            self._retry_lock.release()
 
     def record(self, call: ToolCall, event: dict) -> None:
         note = self._note(call)
@@ -1437,13 +1480,23 @@ class Engine:
         status = event.get("execution_status", "not_dispatched")
         approval = None
         if event.get("queried"):
+            approved = bool(event.get("approved"))
             approval = {
                 "queried": True,
-                "approved": bool(event.get("approved")),
+                "approved": approved,
+                "outcome": event.get("approval_outcome") or ("approved" if approved else "denied"),
+                "latency_ms": event.get("approval_latency_ms"),
                 "bound_sha256": event.get("bound_sha256"),
             }
+            if event.get("approval_error_type"):
+                approval["error_type"] = event["approval_error_type"]
+        latency = None
+        if event.get("latency_ms") is not None:
+            stages = {k: v for k, v in event.get("timings", {}).items() if v is not None}
+            latency = {"total": event["latency_ms"]} | stages
         record: dict[str, Any] = {
             "event": "tool_call",
+            "call_id": getattr(call, "call_id", None),
             "run_id": call.run_id,
             "agent": call.agent,
             "tool": call.tool,
@@ -1481,24 +1534,34 @@ class Engine:
             "returned_sha256": hashlib.sha256(output.encode("utf-8", "backslashreplace")).hexdigest(),
             "output_bytes": len(output.encode("utf-8", "backslashreplace")),
             "output_modified": "original_output" in event and event["original_output"] != output,
-            "latency_ms": {"total": event["latency_ms"]} if event.get("latency_ms") is not None else None,
+            "latency_ms": latency,
+            "verify_reads": event.get("verify_reads", []),
             "snapshot_version": note.snapshot_version or self.policy.current().version,
             "broker_version": __version__,
         }
+        if event.get("errors"):
+            record["errors"] = event["errors"]  # stage and exception class of what failed on the way, never a message
         if call.agent == "unverified":
             record["claimed_agent"] = event.get("claimed_agent")
             record["policy_ids"] = ["identity.unverified"]
         if record["decision"] != "ALLOW":  # framework ids only where something happened: keeps /soc tails small
             record["taxonomy"] = taxonomy.tags(record["policy_ids"])
+        if note.state_quality != "complete" and not call.session.get("degraded_counted"):
+            call.session["degraded_counted"] = True
+            self.degraded_runs_total += 1
+        already_failed = self.audit_failed
         try:
-            if self.audit_failed:
+            if already_failed:
                 raise OSError("audit still failing")
             self.audit.append(record)
-        except Exception:  # noqa: BLE001  (hold the record, say so loudly, and fail closed for consequential calls)
+        except Exception as e:  # noqa: BLE001  (hold the record, say so loudly, and fail closed for consequential calls)
+            if not already_failed:
+                self.audit_error = describe_error(e)  # keep the first cause, not our own "still failing"
             with self._lock:
                 self.audit_failed = True
                 if len(self._backlog) < BACKLOG_MAX:
                     self._backlog.append(record)
                 else:
                     self._backlog_dropped += 1
-            print(json.dumps({"audit_unavailable": record}, sort_keys=True, default=str), file=sys.stderr, flush=True)
+            held = {"audit_unavailable": record, "cause": self.audit_error}
+            print(json.dumps(held, sort_keys=True, default=str), file=sys.stderr, flush=True)

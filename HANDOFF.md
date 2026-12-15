@@ -58,12 +58,14 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 15 Dec 2026, 9:49 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 15 Dec 2026, 10:07 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
 Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `039624c` 2026-12-15 21:49 Merge branch 'r3-c' into round3-nexus-v3
+- `100328f` 2026-12-15 21:48 Runtime policy adaptation: overlay merge, adapt CLI, shadow rules, downgrade alerts, drill and runbook
 - `9bae366` 2026-12-15 21:48 Merge branch 'r3-f' into round3-nexus-v3
 - `5801420` 2026-12-15 21:47 Add the deterministic forensic assistant: audit ask, POST /soc/ask, Ask box and governance feed
 - `ea4b326` 2026-12-15 21:44 Merge branch 'r3-d' into round3-nexus-v3
@@ -77,18 +79,22 @@ Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Tech
 - `1bba8d0` 2026-12-08 23:37 Move the organisers' sandbox guide to its own page
 - `8c6591a` 2026-12-08 23:37 Add README artwork: animated header, screenshots and a demo clip
 - `860769b` 2026-12-08 23:22 Remove internal planning documents and point references at what remains
-- `b79ef43` 2026-12-08 23:01 Note the Round 1 submission in the handoff
-- `b9b2ce0` 2026-12-08 22:56 Lead the README with the Nexus broker
 
 ### Uncommitted changes at refresh time
 
 ```
-A  docs/RUNBOOK.md
-A  nexus_broker/adapt.py
+M  .dockerignore
+M  Dockerfile.broker
 M  nexus_broker/cli.py
+A  nexus_broker/compat.py
 M  nexus_broker/engine.py
 M  nexus_broker/policy.py
-A  scripts/drill.py
-A  tests/test_nexus_adapt.py
+M  nexus_broker/server.py
+M  pyproject.toml
+M  scripts/container_check.sh
+A  scripts/entrypoint.sh
+A  scripts/load_test.py
+A  tests/test_nexus_server_concurrency.py
+M  uv.lock
 ```
 <!-- handoff:auto:end -->

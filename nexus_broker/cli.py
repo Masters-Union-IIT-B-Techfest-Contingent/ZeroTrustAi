@@ -33,12 +33,12 @@ def serve(upstream: str, host: str, port: int, approver_url: str, audit_log: str
 
     from nexus_broker import dashboard, semantic
     from nexus_broker.audit.log import AuditLog
+    from nexus_broker.compat import broker_token
     from nexus_broker.engine import Engine
     from nexus_broker.policy import POLICY_FILE, PolicyStore
-    from nexus_broker.server import build_server
-    from sentinel_sandbox import credentials
+    from nexus_broker.server import build_server, wire_app
 
-    token = credentials.broker_token()
+    token = broker_token()
     store = PolicyStore(policy_file or POLICY_FILE)
     log = AuditLog(audit_log, token)
     model = semantic.from_env()
@@ -50,6 +50,7 @@ def serve(upstream: str, host: str, port: int, approver_url: str, audit_log: str
     click.echo(f"SOC dashboard http://{host}:{port}/soc (loopback only unless NEXUS_DASH_TOKEN is set)")
     app = server.streamable_http_app(host=host)
     app.router.routes[0:0] = dashboard.routes(log.path)  # read-only /soc pages next to /mcp (DESIGN 8.1)
+    wire_app(app, server, engine)  # GET /healthz, and the audit thread and approver client close with the app
     try:
         asyncio.run(uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning")).serve())
     finally:

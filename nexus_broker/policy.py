@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from sentinel_sandbox.catalog import catalog_dir
+from nexus_broker.compat import catalog_dir
 
 POLICY_FILE = Path(os.environ.get("NEXUS_POLICY_FILE") or Path(__file__).parent / "policy" / "policy.yaml")
 CLASS_ORDER = {"Public": 0, "Internal": 1, "Confidential": 2, "Restricted": 3}

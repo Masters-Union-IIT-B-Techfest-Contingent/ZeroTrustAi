@@ -10,8 +10,9 @@ docs
 tests
 redteam
 holdout
+playground
+colab
 *.log
 .env
 models/
 dist/
-colab/
