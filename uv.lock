@@ -1857,9 +1857,13 @@ version = "1.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "agentdojo" },
+    { name = "click" },
     { name = "cryptography" },
+    { name = "httpx" },
     { name = "mcp" },
     { name = "pyyaml" },
+    { name = "starlette" },
+    { name = "uvicorn" },
 ]
 
 [package.optional-dependencies]
@@ -1878,12 +1882,16 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "agentdojo", specifier = "==0.1.35" },
+    { name = "click", specifier = ">=8.1" },
     { name = "cryptography", specifier = ">=50.0.2" },
+    { name = "httpx", specifier = ">=0.27" },
     { name = "mcp", specifier = "==2.3.0" },
     { name = "numpy", marker = "extra == 'model'", specifier = ">=1.26" },
     { name = "onnxruntime", marker = "extra == 'model'", specifier = ">=1.20" },
     { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "starlette", specifier = ">=0.40" },
     { name = "tokenizers", marker = "extra == 'model'", specifier = ">=0.20" },
+    { name = "uvicorn", specifier = ">=0.30" },
 ]
 provides-extras = ["model"]
 

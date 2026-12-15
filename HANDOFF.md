@@ -58,12 +58,13 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
 <!-- handoff:auto:start -->
 ## Auto: repo state
 
-_Refreshed 15 Dec 2026, 9:29 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
+_Refreshed 15 Dec 2026, 10:06 pm IST by `scripts/handoff.mjs` (runs on every commit). Don't edit inside this block._
 
-Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
+Branch: `r3-e` · remote: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi.git
 
 ### Last 15 commits
 
+- `91549b0` 2026-12-15 21:29 Read every view of untrusted text: shared canonicalizer, owner dictation, SSRF guard, URL inventory, entity bundles, bulk-directory and stored-injection rules
 - `76ae71e` 2026-12-08 23:44 Restyle the submission documents and diagram in the product palette
 - `8b6e12b` 2026-12-08 23:40 Note the final submitted commit in the handoff
 - `a624480` 2026-12-08 23:37 Update the handoff for the new README
@@ -78,21 +79,22 @@ Branch: `round3-nexus-v3` · remote: https://github.com/Masters-Union-IIT-B-Tech
 - `15e1d37` 2026-12-08 22:51 Describe the new decoders and the weaknesses found by late probing
 - `1425328` 2026-12-08 22:51 Add the self-contained Colab notebook
 - `c152542` 2026-12-08 22:51 Rebuild the demo video pipeline with a voice-over and narration script
-- `5aabe35` 2026-12-08 22:30 Keep video tooling out of the prototype bundle
 
 ### Uncommitted changes at refresh time
 
 ```
-A  nexus_broker/canonicalize.py
-A  nexus_broker/dictation.py
-M  nexus_broker/dlp.py
+M  .dockerignore
+M  Dockerfile.broker
+M  nexus_broker/cli.py
+A  nexus_broker/compat.py
 M  nexus_broker/engine.py
-M  nexus_broker/policy/policy.yaml
-M  nexus_broker/provenance.py
-M  nexus_broker/scorer.py
-A  nexus_broker/ssrf.py
-A  nexus_broker/state.py
-M  tests/test_nexus_bounds.py
-A  tests/test_nexus_round3_detection.py
+M  nexus_broker/policy.py
+M  nexus_broker/server.py
+M  pyproject.toml
+M  scripts/container_check.sh
+A  scripts/entrypoint.sh
+A  scripts/load_test.py
+A  tests/test_nexus_server_concurrency.py
+M  uv.lock
 ```
 <!-- handoff:auto:end -->
