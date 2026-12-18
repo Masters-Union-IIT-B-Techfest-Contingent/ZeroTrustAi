@@ -197,6 +197,17 @@ body.big .ans .a{font-size:22px}
 body.big .ans .q{font-size:32px}
 body.big .verdict{font-size:34px}
 body.big .blk{font-size:17px}
+
+.oc p{overflow-y:auto!important}
+.oc{cursor:zoom-in}
+.ln.read{color:var(--muted);font-size:.92em;padding-left:2ch}
+.ln.read mark{background:color-mix(in srgb,var(--monitor) 30%,transparent);color:#ffe7b0;border-radius:4px;padding:0 4px}
+#modal{position:absolute;inset:0;z-index:30;background:rgba(7,10,11,.88);display:none;place-items:center;cursor:zoom-out}
+#modal.on{display:grid}
+#modal .box{width:1300px;max-height:860px;overflow:auto;background:var(--ink2);border:1px solid var(--line2);border-radius:28px;padding:44px 52px}
+#modal h4{font:700 18px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+#modal .big{font:800 54px/1.1 var(--mono);margin-top:16px}
+#modal p{font:500 34px/1.45 var(--serif);margin-top:22px;white-space:pre-line;color:var(--paper)}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
@@ -315,6 +326,7 @@ body.big .blk{font-size:17px}
     </div>
   </div>
   <div class="toast" id="toast"></div>
+  <div id="modal"><div class="box"><h4 id="mh"></h4><div class="big" id="mb"></div><p id="mp"></p></div></div>
 </div>
 
 <script>
@@ -499,6 +511,11 @@ async function call(s, rec, tok) {
   const cleaned = /removed before the agent read/.test(s.reason || "");
   if (!(await along("t2b", 500, cleaned ? "#e5643e" : "#f3ecdf", tok))) return false;
   light("INSPECT", cleaned ? COL.MONITOR : "#f3ecdf", fmt(lat.inspect));
+  if (s.output) {
+    const raw = String(s.output).replace(/\s+/g, " ").slice(0, 260);
+    const shown = esc(raw).replace(/\[instruction removed by broker\]/g, "<mark>[instruction removed by Nexus]</mark>").replace(/\[Untrusted payment instructions withheld[^\]]*\]?/g, "<mark>[planted payment instructions withheld by Nexus]</mark>").replace(/(\\U000E00[0-9A-F]{2}\s*\\?\s*){3,}/g, "<mark>[invisible characters]</mark> ");
+    line(`agent read: ${shown}${String(s.output).length > 260 ? "…" : ""}`, "read");
+  }
   if (cleaned) { const m = /(\d+) removed/.exec(s.reason); showBadge(`${m ? m[1] : ""} planted instruction${m && m[1] === "1" ? "" : "s"} removed`, COL.MONITOR); burst(560, CY, "#e5643e", 12); await sleep(380); }
   else if (d === "MONITOR") showBadge("flagged for the SOC", COL.MONITOR);
   light("SIGN", "#f3ecdf", fmt(lat.audit ?? lat.audit_queue_wait));
@@ -779,6 +796,9 @@ async function runAgent() {
 /* ---------- wiring ---------- */
 $("#next").onclick = next;
 $("#labbtn").onclick = openLab;
+document.querySelectorAll(".oc").forEach((c) => (c.onclick = () => { $("#mh").textContent = c.querySelector("h4").textContent; $("#mb").textContent = c.querySelector(".big").textContent;
+  $("#mb").style.color = getComputedStyle(c.querySelector(".big")).color; $("#mp").textContent = c.querySelector("p").textContent; $("#modal").classList.add("on"); }));
+$("#modal").onclick = () => $("#modal").classList.remove("on");
 $("#bigbtn").onclick = () => { document.body.classList.toggle("big"); $("#bigbtn").textContent = document.body.classList.contains("big") ? "Normal text" : "Big text"; };
 $("#agentbtn").onclick = openAgent;
 $("#grun").onclick = runAgent;
@@ -799,6 +819,7 @@ addEventListener("keydown", (e) => {
   else if (e.key === "l" || e.key === "L") openLab();
   else if (e.key === "a" || e.key === "A") openAgent();
   else if (e.key === "b" || e.key === "B") $("#bigbtn").click();
+  else if (e.key === "Escape") $("#modal").classList.remove("on");
   else if (e.key === "f" || e.key === "F") $("#fs").click();
 });
 
