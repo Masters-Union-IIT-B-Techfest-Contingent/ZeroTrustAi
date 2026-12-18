@@ -188,4 +188,5 @@ def build_app() -> Starlette:
     # The hosted demo (api/index.py: presenter console, Lab, Ask) reaches the same world and lock.
     app.state.world = world
     app.state.guard = guard
+    app.state.lab = lab
     return app
