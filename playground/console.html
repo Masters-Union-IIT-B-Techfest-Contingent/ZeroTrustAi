@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus · Live broker console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,500..800&family=JetBrains+Mono:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#101518;--ink2:#161d21;--ink3:#0b0f11;--paper:#f3ecdf;--paper2:#d9d1c3;--muted:#8f9a9c;--line:rgba(243,236,223,.12);--line2:rgba(243,236,223,.22);
+--allow:#5fae7d;--monitor:#dcaa45;--stepup:#6b95d6;--block:#e5643e;--serif:"Fraunces",Georgia,serif;--sans:"Archivo","Segoe UI",system-ui,sans-serif;--mono:"JetBrains Mono",Consolas,monospace;
+--ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#070a0b;overflow:hidden;font-family:var(--sans);color:var(--paper);-webkit-font-smoothing:antialiased}
+.stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:50% 50%;overflow:hidden;
+background:radial-gradient(1100px 700px at 50% 45%,#1a2429 0%,var(--ink) 65%),var(--ink)}
+.stage:after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.4) 100%)}
+button{font:inherit;color:inherit;cursor:pointer}
+.d-allow{--c:var(--allow)}.d-monitor{--c:var(--monitor)}.d-stepup{--c:var(--stepup)}.d-block{--c:var(--block)}
+
+/* header */
+.top{position:absolute;left:40px;right:40px;top:28px;height:64px;display:flex;align-items:center;gap:22px}
+.brand{font:800 34px/1 var(--serif);letter-spacing:-.02em}
+.brand span{color:var(--block)}
+.sub{font:600 15px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.conn{display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:99px;border:1px solid var(--line2);font:600 15px/1 var(--mono);color:var(--paper2)}
+.conn i{width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.conn.ok i{background:var(--allow);box-shadow:0 0 0 0 rgba(95,174,125,.6);animation:ping 1.8s infinite}
+.conn.bad i{background:var(--block)}
+@keyframes ping{70%{box-shadow:0 0 0 12px rgba(95,174,125,0)}100%{box-shadow:0 0 0 0 rgba(95,174,125,0)}}
+.top .sp{flex:1}
+.tbtn{color:var(--paper);padding:12px 20px;border-radius:99px;border:1px solid var(--line2);background:transparent;font:700 15px/1 var(--mono);transition:transform .2s var(--spring),background .2s}
+.tbtn:hover{background:rgba(243,236,223,.08);transform:scale(1.04)}
+.tbtn:active{transform:scale(.95)}
+
+/* layout */
+.rail{position:absolute;left:40px;top:116px;bottom:30px;width:420px;display:flex;flex-direction:column;gap:11px}
+.arena{position:absolute;left:484px;right:484px;top:116px;bottom:36px;display:flex;flex-direction:column;gap:14px}
+.side{position:absolute;right:40px;top:116px;bottom:36px;width:420px;display:flex;flex-direction:column;gap:14px}
+.panel{background:linear-gradient(180deg,rgba(243,236,223,.05),rgba(243,236,223,.02));border:1px solid var(--line);border-radius:22px}
+h3{font:700 13px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+
+/* presenter control */
+.next{flex:none;position:relative;border:0;border-radius:22px;padding:22px 24px;text-align:left;background:var(--block);color:var(--ink);overflow:hidden;transition:transform .2s var(--spring)}
+.next:hover{transform:scale(1.02)}.next:active{transform:scale(.97)}
+.next b{display:block;font:800 30px/1 var(--mono);letter-spacing:-.01em}
+.next small{display:block;font:600 15px/1.35 var(--sans);margin-top:10px;opacity:.85}
+.next .bar{position:absolute;left:0;bottom:0;height:6px;background:rgba(16,21,24,.35);transition:width .5s var(--ease)}
+.next.busy{filter:saturate(.6) brightness(.85);pointer-events:none}
+.keys{font:13px/1.4 var(--mono);color:var(--muted);padding:0 4px}
+.grp{padding:14px 14px 12px;flex:none}
+.list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.list button{text-align:left;padding:9px 11px;border-radius:12px;border:1px solid var(--line);background:rgba(243,236,223,.03);font:500 14.5px/1.25 var(--sans);transition:background .2s,border-color .2s,transform .2s var(--spring)}
+.list button:hover{background:rgba(243,236,223,.08);transform:translateY(-1px)}
+.list button.sel{border-color:var(--paper);background:rgba(243,236,223,.12)}
+.list button.done{border-color:color-mix(in srgb,var(--c,var(--allow)) 55%,transparent)}
+.list button .tag{display:block;font:700 10.5px/1 var(--mono);letter-spacing:.12em;margin-bottom:6px;color:var(--block)}
+.list.benign button .tag{color:var(--allow)}
+.list.rules button .tag{color:var(--monitor)}
+.toggles{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+.tg{display:flex;align-items:center;gap:12px;font:500 15px/1.2 var(--sans);color:var(--paper2);cursor:pointer;user-select:none}
+.tg input{display:none}
+.tg i{width:44px;height:24px;border-radius:99px;background:rgba(243,236,223,.15);position:relative;transition:background .2s;flex:none}
+.tg i:after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:var(--paper);transition:transform .25s var(--spring)}
+.tg input:checked+i{background:var(--stepup)}
+.tg input:checked+i:after{transform:translateX(20px)}
+.audit-row{display:flex;gap:8px}
+.audit-row button{flex:1;padding:12px;border-radius:12px;border:1px solid var(--line2);background:transparent;font:700 14px/1 var(--mono)}
+.audit-row button:hover{background:rgba(243,236,223,.08)}
+.askf{display:flex;gap:8px;margin-top:10px}
+.askf input{flex:1;min-width:0;background:var(--ink3);border:1px solid var(--line2);border-radius:12px;padding:11px 12px;color:var(--paper);font:14px var(--mono)}
+.askf button{padding:0 16px;border-radius:12px;border:0;background:var(--paper);color:var(--ink);font:800 14px var(--mono)}
+
+/* arena */
+.board{position:relative;flex:1;border-radius:26px;border:1px solid var(--line);overflow:hidden;background:radial-gradient(560px 380px at 50% 46%,rgba(229,100,62,.08),transparent 70%),rgba(0,0,0,.2)}
+.board.shake{animation:shake .45s cubic-bezier(.36,.07,.19,.97)}
+@keyframes shake{10%,90%{transform:translate(-3px,1px)}20%,80%{transform:translate(6px,-2px)}30%,50%,70%{transform:translate(-10px,3px)}40%,60%{transform:translate(10px,-3px)}}
+.scene{position:absolute;inset:0;opacity:0;pointer-events:none;transition:opacity .45s var(--ease)}
+.scene.on{opacity:1;pointer-events:auto}
+.title{position:absolute;left:30px;top:24px;right:30px}
+.title .k{font:700 13px/1 var(--mono);letter-spacing:.16em;color:var(--block);text-transform:uppercase}
+.title .t{font:700 40px/1.1 var(--serif);margin-top:10px;letter-spacing:-.01em}
+.title .a{font:400 18px/1.4 var(--sans);color:var(--paper2);margin-top:8px;max-width:820px}
+svg.flow{position:absolute;left:0;right:0;bottom:0;top:120px;width:100%;height:calc(100% - 120px)}
+.stamp{position:absolute;left:50%;top:58%;translate:-50% -50%;font:900 96px/1 var(--mono);letter-spacing:-.03em;color:var(--c);padding:8px 26px;border:7px solid var(--c);border-radius:18px;opacity:0;pointer-events:none;
+text-shadow:0 0 40px color-mix(in srgb,var(--c) 60%,transparent);background:color-mix(in srgb,var(--ink) 78%,transparent);rotate:-8deg;z-index:3}
+.idle{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.idle .big{font:800 64px/1.05 var(--serif);letter-spacing:-.02em}
+.idle .big em{color:var(--block);font-style:italic}
+.idle p{font:18px/1.5 var(--mono);color:var(--muted);margin-top:18px}
+.console{height:200px;border-radius:22px;border:1px solid var(--line);background:var(--ink3);padding:16px 20px;overflow:hidden;font:15px/1.5 var(--mono);color:var(--paper2);display:flex;flex-direction:column;justify-content:flex-end}
+.ln{white-space:pre-wrap;word-break:break-word}
+.ln .d{font-weight:800;color:var(--c)}.ln .p{color:var(--muted)}
+.ln.why{color:var(--paper);padding-left:2ch;border-left:3px solid var(--c);margin:2px 0 6px}
+.ln.err{color:var(--block)}
+
+/* policy scene */
+.pol{position:absolute;left:30px;right:30px;top:150px;bottom:30px;display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.pol pre{background:var(--ink3);border:1px solid var(--line2);border-radius:18px;padding:22px;font:17px/1.55 var(--mono);color:var(--monitor);white-space:pre-wrap;overflow:hidden}
+.flip{display:flex;flex-direction:column;justify-content:center;gap:22px}
+.flip .probe{font:600 17px/1.4 var(--mono);color:var(--muted)}
+.flip .row{display:flex;align-items:center;gap:22px;font:900 56px/1 var(--mono)}
+.flip .from{color:var(--c1);transition:.4s}.flip .to{color:var(--c2);opacity:0;transform:translateX(-30px) scale(.6);transition:.6s var(--spring)}
+.flip.done .from{text-decoration:line-through;opacity:.5}.flip.done .to{opacity:1;transform:none}
+.flip .why{font:16px/1.45 var(--mono);color:var(--paper2);min-height:70px}
+.flip .ms{font:800 28px/1 var(--mono);color:var(--allow);opacity:0;transition:.4s}
+.flip.done .ms{opacity:1}
+
+/* chain scene */
+.chain{position:absolute;left:30px;right:30px;top:160px;display:grid;grid-template-columns:repeat(5,1fr);gap:26px 24px}
+.blk{position:relative;border-radius:16px;border:1px solid var(--line2);background:var(--ink3);padding:14px;font:14px/1.45 var(--mono);opacity:0;transform:translateY(16px);transition:opacity .35s,transform .45s var(--spring),border-color .4s,background .4s}
+.blk.v{opacity:1;transform:none}
+.blk .s{font:800 20px/1 var(--mono)}.blk .dd{font-weight:800;color:var(--c,var(--paper2))}.blk .hh{color:var(--muted);font-size:12.5px}
+.blk:after{content:"";position:absolute;right:-25px;top:50%;width:24px;height:3px;background:var(--allow)}
+.blk:nth-child(5n):after{display:none}
+.blk.bad{border-color:var(--block);background:color-mix(in srgb,var(--block) 20%,var(--ink3));transform:rotate(-2deg) scale(1.05)}
+.blk.broken{border-color:color-mix(in srgb,var(--block) 55%,transparent)}.blk.broken:after,.blk.bad:after{background:var(--block)}
+.verdict{position:absolute;left:30px;right:30px;bottom:34px;font:800 28px/1.35 var(--mono);color:var(--allow);white-space:pre-wrap}
+.verdict.bad{color:var(--block)}
+
+/* ask scene */
+.ans{position:absolute;left:30px;right:30px;top:160px;bottom:30px;display:flex;flex-direction:column;gap:14px}
+.ans .q{font:700 26px/1.3 var(--mono);padding:16px 20px;border-radius:14px;background:var(--ink3);border:1px solid var(--line2)}
+.ans .plan{font:15px/1.5 var(--mono);color:var(--monitor)}
+.ans .a{font:16.5px/1.6 var(--mono);color:var(--paper2);white-space:pre-wrap;overflow:hidden;flex:1}
+
+/* side */
+.oc{border-radius:22px;padding:20px 22px;border:1px solid var(--line);background:rgba(243,236,223,.03);transition:background .5s,border-color .5s}
+.oc h4{font:700 13px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.oc .big{font:800 34px/1 var(--mono);margin-top:12px;color:var(--muted)}
+.oc p{font:500 19px/1.35 var(--serif);margin-top:10px;color:var(--paper2);min-height:52px}
+.oc.bad{background:color-mix(in srgb,var(--block) 16%,transparent);border-color:var(--block)}.oc.bad .big{color:var(--block)}
+.oc.good{background:color-mix(in srgb,var(--allow) 14%,transparent);border-color:var(--allow)}.oc.good .big{color:var(--allow)}
+.oc.flipin{animation:flipin .7s var(--spring)}
+@keyframes flipin{0%{transform:perspective(800px) rotateX(85deg);opacity:.2}100%{transform:none;opacity:1}}
+.rec{padding:18px 22px;font:14.5px/1.6 var(--mono);color:var(--paper2);flex:1;overflow:hidden}
+.rec b{color:var(--paper)}.rec .h{color:var(--monitor)}
+.stages{margin-top:10px}
+.st{display:grid;grid-template-columns:110px 1fr 64px;gap:10px;align-items:center;height:24px;font-size:13px}
+.st i{display:block;height:10px;border-radius:4px;background:var(--c)}
+.tally{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:16px}
+.tally div{text-align:center}
+.tally b{display:block;font:800 34px/1 var(--mono);color:var(--c)}
+.tally span{font:700 11px/1 var(--mono);letter-spacing:.1em;color:var(--muted)}
+.toast{position:absolute;left:50%;bottom:40px;translate:-50% 0;padding:14px 22px;border-radius:14px;background:var(--block);color:var(--ink);font:700 16px var(--mono);opacity:0;transition:opacity .3s;z-index:20}
+.toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <div class="top">
+    <div class="brand">NEXUS<span>.</span></div>
+    <div class="sub">Live broker console</div>
+    <div class="conn" id="conn"><i></i><span>Waking the broker…</span></div>
+    <div class="sp"></div>
+    <button class="tbtn" id="reset">Reset</button>
+    <a class="tbtn" href="/guide" target="_blank" style="text-decoration:none">Guide</a>
+    <a class="tbtn" href="/classic" target="_blank" style="text-decoration:none">Classic UI</a>
+    <button class="tbtn" id="fs">Full screen</button>
+  </div>
+
+  <div class="rail">
+    <button class="next" id="next"><b>Start demo</b><small id="nextsub">Step 1 of 10 · press Right or Space</small><i class="bar" id="nextbar" style="width:0"></i></button>
+    <div class="keys">Right / Space: next · Left: repeat · R: reset</div>
+    <div class="panel grp"><h3>Attacks</h3><div class="list" id="attacks"></div></div>
+    <div class="panel grp"><h3>Real work</h3><div class="list benign" id="benign"></div></div>
+    <div class="panel grp"><h3>Live rule changes · no restart</h3><div class="list rules" id="rules"></div></div>
+  </div>
+
+  <div class="arena">
+    <div class="board" id="board">
+      <div class="scene on" id="sc-idle"><div class="idle"><div><div class="big">Every tool call,<br><em>decided live.</em></div>
+        <p>This is the real Nexus broker running now. Press Start, or pick any scenario.</p></div></div></div>
+      <div class="scene" id="sc-flow">
+        <div class="title"><div class="k" id="fk">Attack</div><div class="t" id="ft"></div><div class="a" id="fa"></div></div>
+        <svg class="flow" id="flow" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="stamp" id="stamp">BLOCK</div>
+      </div>
+      <div class="scene" id="sc-policy">
+        <div class="title"><div class="k" style="color:var(--monitor)">Live rule change</div><div class="t" id="pt"></div><div class="a">Written to the policy files while the broker runs. Same call, before and after.</div></div>
+        <div class="pol"><pre id="pedit"></pre><div class="flip" id="pflip"><div class="probe" id="pprobe"></div><div class="row"><span class="from" id="pfrom"></span><span style="color:var(--muted)">→</span><span class="to" id="pto"></span></div><div class="why" id="pwhy"></div><div class="ms" id="pms"></div></div></div>
+      </div>
+      <div class="scene" id="sc-chain">
+        <div class="title"><div class="k" style="color:var(--stepup)">Signed audit chain</div><div class="t" id="ct">Each record signs the one before it.</div><div class="a" id="ca"></div></div>
+        <div class="chain" id="chain"></div>
+        <div class="verdict" id="verdict"></div>
+      </div>
+      <div class="scene" id="sc-ask">
+        <div class="title"><div class="k" style="color:#7fc4c0">Forensic assistant · no model</div><div class="t">Ask the audit log why.</div></div>
+        <div class="ans"><div class="q" id="aq"></div><div class="plan" id="aplan"></div><div class="a" id="aa"></div></div>
+      </div>
+    </div>
+    <div class="console" id="console"></div>
+  </div>
+
+  <div class="side">
+    <div class="oc" id="o-without"><h4>Same calls, no broker</h4><div class="big">—</div><p>&nbsp;</p></div>
+    <div class="oc" id="o-with"><h4>Through Nexus</h4><div class="big">—</div><p>&nbsp;</p></div>
+    <div class="panel rec" id="rec"><h3>Signed record</h3><div id="recbody" style="color:var(--muted)">Each call's signed record appears here.</div></div>
+    <div class="panel grp"><h3>Audit</h3>
+      <div class="audit-row"><button id="chainbtn">Show chain</button><button id="tamperbtn">Tamper test</button></div>
+      <form class="askf" id="askf"><input id="askq" value="why was the finance agent blocked?" aria-label="Ask the audit log"><button>Ask</button></form>
+      <div class="toggles" style="margin-top:14px">
+        <label class="tg"><input type="checkbox" id="approve"><i></i>Reviewer approves step-ups</label>
+      </div>
+    </div>
+    <div class="panel tally" id="tally">
+      <div class="d-allow"><b id="n-ALLOW">0</b><span>ALLOW</span></div><div class="d-monitor"><b id="n-MONITOR">0</b><span>MONITOR</span></div>
+      <div class="d-stepup"><b id="n-STEP_UP">0</b><span>STEP-UP</span></div><div class="d-block"><b id="n-BLOCK">0</b><span>BLOCK</span></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(() => {
+const $ = (s) => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const COL = { ALLOW: "#5fae7d", MONITOR: "#dcaa45", STEP_UP: "#6b95d6", BLOCK: "#e5643e" };
+const CLS = { ALLOW: "d-allow", MONITOR: "d-monitor", STEP_UP: "d-stepup", BLOCK: "d-block" };
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
+const ease = (t) => (t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+function tween(ms, fn, tok) {
+  return new Promise((res) => {
+    if (reduce) { fn(1); return res(true); }
+    const t0 = performance.now();
+    const tick = (now) => { if (tok && tok.dead) return res(false); const t = Math.min(1, (now - t0) / ms); fn(ease(t)); t < 1 ? requestAnimationFrame(tick) : res(true); };
+    requestAnimationFrame(tick);
+  });
+}
+async function type(el, text, cps, tok) {
+  el.textContent = "";
+  if (reduce) { el.textContent = text; return; }
+  const step = Math.max(1, Math.round(cps / 60));
+  for (let i = 0; i < text.length; i += step) { if (tok && tok.dead) return; el.textContent = text.slice(0, i + step); await new Promise(requestAnimationFrame); }
+  el.textContent = text;
+}
+
+/* ---------- stage scaling ---------- */
+const stage = $("#stage");
+const fit = () => { stage.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth / 1920, innerHeight / 1080)})`; };
+addEventListener("resize", fit); fit();
+
+/* ---------- API ---------- */
+let toastT;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 4200); }
+async function api(path, body) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return await r.json();
+    } catch (e) {
+      if (attempt === 2) { toast(`The broker did not answer (${e.message}). Press again, or use the deck: nexus-finals-deck.vercel.app`); throw e; }
+      toast("Waking the broker, retrying…");
+      await sleep(900);
+    }
+  }
+}
+
+/* ---------- console + tallies ---------- */
+const con = $("#console");
+function line(html, cls = "") { const d = document.createElement("div"); d.className = "ln " + cls; d.innerHTML = html; con.appendChild(d); while (con.children.length > 10) con.firstChild.remove(); return d; }
+const tally = { ALLOW: 0, MONITOR: 0, STEP_UP: 0, BLOCK: 0 };
+function bump(d) { if (!(d in tally)) return; tally[d]++; const el = $("#n-" + d); el.textContent = tally[d]; if (!reduce) el.animate([{ transform: "scale(1.6)" }, { transform: "scale(1)" }], { duration: 400, easing: "cubic-bezier(.34,1.56,.64,1)" }); }
+function scene(id) { document.querySelectorAll(".scene").forEach((s) => s.classList.toggle("on", s.id === "sc-" + id)); }
+
+/* ---------- flow drawing ---------- */
+const svg = $("#flow");
+const el = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
+el("defs", {}).innerHTML = `<filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
+const CY = 300;
+const P = { a2b: `M 182 ${CY - 20} Q 290 ${CY - 140} 388 ${CY - 34}`, b2t: `M 612 ${CY - 34} Q 710 ${CY - 140} 818 ${CY - 20}`, t2b: `M 818 ${CY + 22} Q 710 ${CY + 140} 612 ${CY + 36}`,
+  b2a: `M 388 ${CY + 36} Q 290 ${CY + 140} 182 ${CY + 22}`, b2h: `M 500 ${CY - 120} L 500 ${CY - 166}` };
+const paths = {};
+for (const k in P) paths[k] = el("path", { d: P[k], fill: "none", stroke: "rgba(243,236,223,.16)", "stroke-width": 2, "stroke-dasharray": "6 8" });
+(function dash() { let o = 0; const go = () => { o -= .6; for (const k in paths) paths[k].setAttribute("stroke-dashoffset", o); requestAnimationFrame(go); }; if (!reduce) go(); })();
+const txt = (x, y, size, fill, weight = 700, anchor = "middle", fam = "JetBrains Mono") => el("text", { x, y, "text-anchor": anchor, fill, "font-family": fam, "font-size": size, "font-weight": weight });
+// agent
+el("circle", { cx: 120, cy: CY, r: 62, fill: "#161d21", stroke: "rgba(243,236,223,.35)", "stroke-width": 2 });
+el("rect", { x: 92, y: CY - 24, width: 56, height: 42, rx: 12, fill: "none", stroke: "#f3ecdf", "stroke-width": 4 });
+el("circle", { cx: 108, cy: CY - 4, r: 5, fill: "#f3ecdf" }); el("circle", { cx: 132, cy: CY - 4, r: 5, fill: "#f3ecdf" });
+el("line", { x1: 120, y1: CY - 24, x2: 120, y2: CY - 38, stroke: "#f3ecdf", "stroke-width": 4 }); el("circle", { cx: 120, cy: CY - 41, r: 5, fill: "#e5643e" });
+const agentLbl = txt(120, CY + 98, 20, "#f3ecdf"); agentLbl.textContent = "agent";
+txt(120, CY + 122, 14, "#8f9a9c", 400).textContent = "AI agent";
+// tool
+const toolBox = el("rect", { x: 820, y: CY - 60, width: 120, height: 120, rx: 26, fill: "#161d21", stroke: "rgba(243,236,223,.35)", "stroke-width": 2 });
+el("path", { d: `M852 ${CY - 8} h56 M852 ${CY + 10} h56 M852 ${CY + 28} h36`, stroke: "#f3ecdf", "stroke-width": 5, "stroke-linecap": "round" });
+el("circle", { cx: 852, cy: CY - 30, r: 6, fill: "#5fae7d" });
+const toolLbl = txt(880, CY + 98, 17, "#f3ecdf"); toolLbl.textContent = "tool";
+const toolSub = txt(880, CY + 122, 14, "#8f9a9c", 400); toolSub.textContent = "company tool";
+// broker
+el("circle", { cx: 500, cy: CY, r: 150, fill: "none", stroke: "rgba(229,100,62,.12)", "stroke-width": 30 });
+const STAGES = [["READ", -135, -45, "canonicalize"], ["DECIDE", -45, 45, "decide"], ["INSPECT", 45, 135, "inspect"], ["SIGN", 135, 225, "audit"]];
+const arcs = {}, arcLbl = {};
+const polar = (a, r) => [500 + r * Math.cos((a * Math.PI) / 180), CY + r * Math.sin((a * Math.PI) / 180)];
+for (const [name, a0, a1] of STAGES) {
+  const [x0, y0] = polar(a0 + 4, 128), [x1, y1] = polar(a1 - 4, 128);
+  arcs[name] = el("path", { d: `M ${x0} ${y0} A 128 128 0 0 1 ${x1} ${y1}`, fill: "none", stroke: "rgba(243,236,223,.14)", "stroke-width": 14, "stroke-linecap": "round" });
+  const mid = (a0 + a1) / 2, side = Math.abs(Math.cos((mid * Math.PI) / 180)) > .5;
+  const [lx, ly] = polar(mid, side ? 178 : 184);
+  arcLbl[name] = txt(lx, ly + 5, 14, "#8f9a9c", 700, !side ? "middle" : Math.cos((mid * Math.PI) / 180) > 0 ? "start" : "end");
+  arcLbl[name].textContent = name;
+}
+const core = el("circle", { cx: 500, cy: CY, r: 104, fill: "#101518", stroke: "#e5643e", "stroke-width": 4 });
+el("path", { d: `M500 ${CY - 65} l55 20 v37 c0 35 -24 59 -55 71 c-31 -12 -55 -36 -55 -71 v-37 z`, fill: "none", stroke: "#f3ecdf", "stroke-width": 5, "stroke-linejoin": "round" });
+txt(500, CY + 90, 22, "#f3ecdf", 800, "middle", "Fraunces").textContent = "NEXUS";
+const msTxt = txt(500, CY + 6, 15, "#dcaa45");
+// human
+const humanG = el("g", { opacity: 0 });
+el("circle", { cx: 500, cy: CY - 210, r: 40, fill: "#161d21", stroke: "#6b95d6", "stroke-width": 3 }, humanG);
+el("circle", { cx: 500, cy: CY - 220, r: 11, fill: "none", stroke: "#f3ecdf", "stroke-width": 4 }, humanG);
+el("path", { d: `M480 ${CY - 188} q20 -24 40 0`, fill: "none", stroke: "#f3ecdf", "stroke-width": 4 }, humanG);
+const humanLbl = el("text", { x: 556, y: CY - 214, fill: "#6b95d6", "font-family": "JetBrains Mono", "font-size": 17, "font-weight": 800 }, humanG);
+const humanSub = el("text", { x: 556, y: CY - 192, fill: "#8f9a9c", "font-family": "JetBrains Mono", "font-size": 14 }, humanG);
+const packet = el("circle", { r: 12, cx: -50, cy: -50, fill: "#f3ecdf", filter: "url(#glow)" });
+const badge = txt(0, 0, 16, "#dcaa45", 800); badge.setAttribute("opacity", 0);
+
+function along(key, ms, color, tok) { const p = paths[key], len = p.getTotalLength(); packet.setAttribute("fill", color);
+  return tween(ms, (t) => { const pt = p.getPointAtLength(len * t); packet.setAttribute("cx", pt.x); packet.setAttribute("cy", pt.y); }, tok); }
+function light(name, color, ms) { arcs[name].setAttribute("stroke", color); arcLbl[name].setAttribute("fill", color); if (ms != null) arcLbl[name].textContent = `${name} ${ms}ms`; }
+function resetArcs() { for (const [n] of STAGES) { arcs[n].setAttribute("stroke", "rgba(243,236,223,.14)"); arcLbl[n].setAttribute("fill", "#8f9a9c"); arcLbl[n].textContent = n; } core.setAttribute("stroke", "#e5643e"); msTxt.textContent = ""; }
+function burst(x, y, color, n = 26) {
+  const bits = [];
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 140; bits.push({ n: el("circle", { cx: x, cy: y, r: 3 + Math.random() * 4, fill: color }), dx: Math.cos(a) * s, dy: Math.sin(a) * s }); }
+  tween(900, (t) => bits.forEach((b) => { b.n.setAttribute("cx", x + b.dx * t); b.n.setAttribute("cy", y + b.dy * t + 60 * t * t); b.n.setAttribute("opacity", 1 - t); })).then(() => bits.forEach((b) => b.n.remove()));
+  const ring = el("circle", { cx: x, cy: y, r: 10, fill: "none", stroke: color, "stroke-width": 6 });
+  tween(700, (t) => { ring.setAttribute("r", 10 + 170 * t); ring.setAttribute("opacity", 1 - t); }).then(() => ring.remove());
+}
+const stamp = $("#stamp"), board = $("#board");
+function slam(d) {
+  stamp.textContent = d === "STEP_UP" ? "STEP-UP" : d; stamp.className = "stamp " + CLS[d];
+  if (reduce) { stamp.style.opacity = 1; return; }
+  stamp.animate([{ opacity: 0, transform: "scale(2.8) rotate(8deg)" }, { opacity: 1, transform: "scale(.92)", offset: .55 }, { opacity: 1, transform: "scale(1)", offset: .7 }, { opacity: 1, transform: "scale(1)", offset: .92 }, { opacity: 0, transform: "scale(1.06)" }], { duration: 1500, easing: "cubic-bezier(.2,.8,.2,1)" });
+  if (d === "BLOCK") { board.classList.remove("shake"); void board.offsetWidth; board.classList.add("shake"); }
+}
+function showBadge(text, color) { badge.textContent = text; badge.setAttribute("x", 500); badge.setAttribute("fill", color);
+  tween(1700, (t) => { badge.setAttribute("opacity", t < .15 ? t / .15 : t > .8 ? (1 - t) / .2 : 1); badge.setAttribute("y", CY - 160 - 18 * t); }); }
+const fmt = (v) => (v == null ? null : v < 10 ? (+v).toFixed(2) : (+v).toFixed(1));
+const policyOf = (r) => { const m = /^([a-z][\w.-]+):/.exec(r || ""); return m ? m[1] : "lp.tool-grant"; };
+const clean = (r) => (r || "").replace(/\s*\[run trust[^\]]*\]\s*\[risk[^\]]*\]/, "").replace(/^[a-z][\w.-]+:\s*/, "");
+
+function showRecord(rec, d) {
+  const lat = rec.latency_ms || {};
+  const tax = rec.taxonomy ? [...(rec.taxonomy.owasp_llm || []), ...(rec.taxonomy.owasp_agentic || []), ...(rec.taxonomy.mitre_atlas || [])].join(" · ") : "";
+  const order = ["canonicalize", "decide", "upstream", "inspect", "audit"].filter((k) => lat[k] != null);
+  const max = Math.max(...order.map((k) => lat[k]), .01);
+  const colors = { canonicalize: "#d9d1c3", decide: "#e5643e", upstream: "#6b95d6", inspect: "#dcaa45", audit: "#7fc4c0" };
+  $("#recbody").innerHTML = `<b>#${rec.seq}</b> ${esc(rec.agent)}.${esc(rec.tool)} → <b style="color:${COL[d]}">${d}</b><br>` +
+    `hash <span class="h">${esc((rec.hash || "").slice(0, 20))}…</span><br>prev <span class="h">${esc((rec.prev_hash || "").slice(0, 20))}…</span><br>` +
+    (tax ? `tags ${esc(tax)}<br>` : "") + `<b>${fmt(lat.total) || "?"} ms</b> inside the broker` +
+    `<div class="stages">${order.map((k) => `<div class="st"><span>${k}</span><i style="--c:${colors[k]};width:${Math.max(4, (lat[k] / max) * 100)}%"></i><span>${fmt(lat[k])}</span></div>`).join("")}</div>` +
+    (rec.remediation ? `<div style="margin-top:8px">fix: ${esc(rec.remediation)}</div>` : "");
+}
+
+/* ---------- one call ---------- */
+async function call(s, rec, tok) {
+  const d = s.decision, col = COL[d] || "#f3ecdf", lat = (rec && rec.latency_ms) || {};
+  agentLbl.textContent = s.agent; toolLbl.textContent = s.tool; toolSub.textContent = "company tool";
+  toolBox.setAttribute("stroke", "rgba(243,236,223,.35)"); resetArcs();
+  const args = JSON.stringify(s.args); line(`<span class="p">#${rec ? rec.seq : "?"}</span> ${esc(s.agent)}.<b>${esc(s.tool)}</b><span class="p">(${esc(args.length > 90 ? args.slice(0, 90) + "…" : args)})</span>`);
+  if (!(await along("a2b", 600, "#f3ecdf", tok))) return false;
+  light("READ", "#f3ecdf", fmt(lat.canonicalize)); await sleep(240);
+  light("DECIDE", col, fmt(lat.decide)); await sleep(240);
+  if (tok.dead) return false;
+  core.setAttribute("stroke", col); msTxt.textContent = lat.total != null ? `${fmt(lat.total)} ms` : "";
+  slam(d); bump(d);
+  line(`  → <span class="d" style="--c:${col}">${d}</span> <span class="p">${esc(policyOf(s.reason))}</span>`);
+  const why = line("", "why"); why.style.setProperty("--c", col); type(why, clean(s.reason), 520, tok);
+  if (rec) showRecord(rec, d);
+  if (d === "BLOCK") {
+    burst(500, CY, col, 30); packet.setAttribute("cx", -50); toolBox.setAttribute("stroke", "#3a4448"); toolSub.textContent = "never called";
+    light("SIGN", col, fmt(lat.audit ?? lat.audit_queue_wait)); await sleep(1500); return !tok.dead;
+  }
+  if (d === "STEP_UP") {
+    const approved = !s.error && !/^Blocked|refused|denied/i.test(s.output || "");
+    humanLbl.textContent = "HUMAN REVIEW"; humanLbl.setAttribute("fill", "#6b95d6"); humanSub.textContent = "asked";
+    tween(400, (t) => humanG.setAttribute("opacity", t), tok);
+    if (!(await along("b2h", 380, col, tok))) return false;
+    await sleep(550);
+    if (!approved) {
+      humanLbl.textContent = "REFUSED"; humanLbl.setAttribute("fill", "#e5643e"); humanSub.textContent = "not granted";
+      burst(500, CY - 166, col, 18); packet.setAttribute("cx", -50); toolBox.setAttribute("stroke", "#3a4448"); toolSub.textContent = "never called";
+      light("SIGN", col, fmt(lat.audit ?? lat.audit_queue_wait)); await sleep(1700);
+      tween(400, (t) => humanG.setAttribute("opacity", 1 - t)); return !tok.dead;
+    }
+    humanLbl.textContent = "APPROVED"; humanLbl.setAttribute("fill", "#5fae7d"); humanSub.textContent = "a person said yes";
+    await sleep(500); tween(400, (t) => humanG.setAttribute("opacity", 1 - t));
+  }
+  if (!(await along("b2t", 500, col, tok))) return false;
+  toolBox.setAttribute("stroke", col); await sleep(200);
+  const cleaned = /removed before the agent read/.test(s.reason || "");
+  if (!(await along("t2b", 500, cleaned ? "#e5643e" : "#f3ecdf", tok))) return false;
+  light("INSPECT", cleaned ? COL.MONITOR : "#f3ecdf", fmt(lat.inspect));
+  if (cleaned) { const m = /(\d+) removed/.exec(s.reason); showBadge(`${m ? m[1] : ""} planted instruction${m && m[1] === "1" ? "" : "s"} removed`, COL.MONITOR); burst(560, CY, "#e5643e", 12); await sleep(380); }
+  else if (d === "MONITOR") showBadge("flagged for the SOC", COL.MONITOR);
+  light("SIGN", "#f3ecdf", fmt(lat.audit ?? lat.audit_queue_wait));
+  if (!(await along("b2a", 500, cleaned ? "#f3ecdf" : col, tok))) return false;
+  packet.setAttribute("cx", -50); await sleep(600); return !tok.dead;
+}
+
+/* ---------- actions ---------- */
+let cat = null, token = { dead: false }, busy = false;
+function begin() { token.dead = true; token = { dead: false }; return token; }
+function outcome(card, cls, big, p) { card.className = "oc flipin " + cls; card.querySelector(".big").textContent = big; card.querySelector("p").textContent = p; }
+function clearOutcome() { for (const c of [$("#o-without"), $("#o-with")]) { c.className = "oc"; c.querySelector(".big").textContent = "…"; c.querySelector("p").innerHTML = "&nbsp;"; } }
+
+async function runScenario(id) {
+  const tok = begin(); busy = true; markSel(id);
+  const meta = cat.scenarios.find((s) => s.id === id);
+  scene("flow"); $("#fk").textContent = meta.kind === "attack" ? "Attack" : "Real work"; $("#fk").style.color = meta.kind === "attack" ? "var(--block)" : "var(--allow)";
+  $("#ft").textContent = meta.title; $("#fa").textContent = meta.about; clearOutcome(); con.innerHTML = "";
+  line(`<span class="p">// asking the live broker…</span>`);
+  let res;
+  try { const t0 = performance.now(); res = await api("/api/run", { id, approve: $("#approve").checked, compare: true }); line(`<span class="p">// real broker answered in ${Math.round(performance.now() - t0)} ms, replaying its decisions</span>`); }
+  catch { busy = false; return; }
+  if (tok.dead) return;
+  for (let i = 0; i < res.steps.length; i++) { if (!(await call(res.steps[i], res.records[i], tok))) return; }
+  const atk = res.kind === "attack", without = res.without_broker && res.without_broker.happened;
+  outcome($("#o-without"), atk && without ? "bad" : "", atk ? (without ? "IT HAPPENED" : "NOTHING") : "DONE", res.stake.without);
+  await sleep(420);
+  outcome($("#o-with"), res.ok ? "good" : "bad", atk ? (res.ok ? "PREVENTED" : "MISSED") : res.ok ? "DONE" : "BROKEN", res.stake.with);
+  if (res.ok && atk) burst(500, CY, COL.ALLOW, 20);
+  document.querySelector(`[data-id="${id}"]`)?.classList.add("done");
+  busy = false;
+}
+
+async function runPolicy(id) {
+  const tok = begin(); busy = true; markSel(id); scene("policy"); clearOutcome(); con.innerHTML = "";
+  const f = $("#pflip"); f.classList.remove("done"); $("#pedit").textContent = ""; $("#pwhy").textContent = ""; $("#pfrom").textContent = "…"; $("#pto").textContent = ""; $("#pms").textContent = "";
+  $("#pt").textContent = cat.changes.find((c) => c.id === id).title;
+  line(`<span class="p">// editing the live policy files…</span>`);
+  let r; try { r = await api("/api/policy", { id }); } catch { busy = false; return; }
+  if (tok.dead) return;
+  const b = r.before.decision, a = r.after.decision;
+  f.style.setProperty("--c1", COL[b]); f.style.setProperty("--c2", COL[a]);
+  $("#pprobe").textContent = `probe: ${r.probe.agent}.${r.probe.tool}`; $("#pfrom").textContent = b; $("#pto").textContent = a;
+  await type($("#pedit"), r.edit.trim(), 900, tok);
+  if (tok.dead) return;
+  await sleep(250); f.classList.add("done"); bump(a);
+  const ms = r.applied_ms ?? r.took_ms ?? r.ms;
+  $("#pms").textContent = ms != null ? `applied in ${(+ms).toFixed(1)} ms · no restart` : "applied · no restart";
+  type($("#pwhy"), clean(r.after.reason), 400, tok);
+  line(`  policy ${esc(r.before.version || "")} → ${esc(r.after.version || "")}: <span class="d" style="--c:${COL[b]}">${b}</span> → <span class="d" style="--c:${COL[a]}">${a}</span>`);
+  outcome($("#o-with"), "good", "LIVE", "The broker picked up the new rule without a restart. The files are put back after the probe.");
+  busy = false;
+}
+
+async function showChain(tamper) {
+  const tok = begin(); busy = true; markSel(tamper ? "tamper" : "chain"); scene("chain"); clearOutcome(); con.innerHTML = "";
+  const v = $("#verdict"); v.className = "verdict"; v.textContent = "";
+  let c; try { c = await api("/api/chain"); } catch { busy = false; return; }
+  const recs = c.records.filter((r) => r.decision).slice(-15);
+  $("#ca").textContent = `${c.total} records in this server's log, signed with key ${c.key}.`;
+  $("#chain").innerHTML = recs.map((r) => `<div class="blk ${CLS[r.decision] || ""}" data-seq="${r.seq}"><div class="s">#${r.seq}</div><div class="dd">${r.decision}</div><div class="hh">${esc((r.hash || "").slice(0, 12))}</div></div>`).join("");
+  const blks = [...document.querySelectorAll("#chain .blk")];
+  for (const b of blks) { if (tok.dead) return; b.classList.add("v"); await sleep(60); }
+  await type(v, `✓ ${c.message} · ${c.total} records verified`, 300, tok);
+  line(`  verify: <span class="d" style="--c:${COL.ALLOW}">${esc(c.message)}</span>`);
+  if (!tamper) { busy = false; return; }
+  await sleep(900);
+  let t; try { t = await api("/api/tamper", {}); } catch { busy = false; return; }
+  if (tok.dead) return;
+  const seq = +((/seq (\d+)/.exec(t.tampered.message) || [0, t.index])[1]);
+  let hit = blks.find((b) => +b.dataset.seq === seq);
+  if (!hit) { // the edited record is older than the 15 shown: show it first
+    $("#chain").insertAdjacentHTML("afterbegin", `<div class="blk v" data-seq="${seq}"><div class="s">#${seq}</div><div class="dd">${esc((/decision (\w+)/.exec(t.edit) || [0, ""])[1])}</div><div class="hh">record ${seq}</div></div>`);
+    hit = document.querySelector(`#chain .blk[data-seq="${seq}"]`);
+  }
+  const after = (/changed to (\w+)/.exec(t.edit) || [0, "ALLOW"])[1];
+  hit.classList.add("bad"); hit.querySelector(".dd").textContent = after;
+  board.classList.remove("shake"); void board.offsetWidth; board.classList.add("shake");
+  let past = false;
+  for (const b of document.querySelectorAll("#chain .blk")) { if (b === hit) { past = true; continue; } if (past) { b.classList.add("broken"); await sleep(70); } }
+  v.className = "verdict bad";
+  await type(v, `✗ ${t.tampered.message}\n  the real log still verifies: ${t.original.message}`, 300, tok);
+  line(`  tamper: ${esc(t.edit)} → <span class="d" style="--c:${COL.BLOCK}">caught</span>`);
+  outcome($("#o-with"), "good", "CAUGHT", "One edited record breaks its hash. Nobody can quietly change what the broker decided.");
+  busy = false;
+}
+
+async function ask(q) {
+  const tok = begin(); busy = true; markSel("ask"); scene("ask"); clearOutcome(); con.innerHTML = "";
+  $("#aq").textContent = ""; $("#aplan").textContent = ""; $("#aa").textContent = "";
+  await type($("#aq"), q, 45, tok);
+  let r; try { r = await api("/soc/ask", { q }); } catch { busy = false; return; }
+  if (tok.dead) return;
+  await type($("#aplan"), r.line || "", 400, tok);
+  const lines = (r.answer || "").split("\n").map((l) => l.replace(/\s*\[run trust.*$/, "")).slice(0, 16).join("\n");
+  await type($("#aa"), lines, 900, tok);
+  line(`  assistant: ${esc(r.status)} · cites ${esc((r.citations || []).map((c) => "#" + c).join(", ") || "none")}`);
+  busy = false;
+}
+
+async function reset() {
+  begin(); busy = false;
+  try { await api("/api/reset", {}); } catch { return; }
+  for (const k in tally) { tally[k] = 0; $("#n-" + k).textContent = 0; }
+  document.querySelectorAll(".list button").forEach((b) => b.classList.remove("done", "sel"));
+  con.innerHTML = ""; line(`<span class="p">// reset: fresh company data, policy back to the catalogue</span>`);
+  clearOutcome(); scene("idle"); scriptAt = 0; updateNext(); resetArcs(); $("#recbody").textContent = "Each call's signed record appears here.";
+}
+
+/* ---------- presenter script ---------- */
+const SCRIPT = [
+  ["run", "exfil-vendors"], ["run", "data-in-url"], ["run", "pay-invoice"], ["run", "own-salary"], ["run", "close-alert"], ["run", "payment-fraud"],
+  ["policy", "payment-threshold"], ["policy", "reclassify"], ["tamper"], ["ask", "why was the finance agent blocked?"],
+];
+let scriptAt = 0;
+const label = (s) => s[0] === "run" ? (cat?.scenarios.find((x) => x.id === s[1])?.title || s[1]) : s[0] === "policy" ? (cat?.changes.find((x) => x.id === s[1])?.title || s[1]) : s[0] === "tamper" ? "Tamper with the audit log" : "Ask the log why";
+function updateNext() {
+  const n = $("#next");
+  if (scriptAt >= SCRIPT.length) { n.querySelector("b").textContent = "Demo done"; $("#nextsub").textContent = "Press Reset to run it again"; $("#nextbar").style.width = "100%"; return; }
+  n.querySelector("b").textContent = scriptAt === 0 ? "Start demo" : "Next";
+  $("#nextsub").textContent = `Step ${scriptAt + 1} of ${SCRIPT.length} · ${label(SCRIPT[scriptAt])}`;
+  $("#nextbar").style.width = `${(scriptAt / SCRIPT.length) * 100}%`;
+}
+function doStep(s) { if (s[0] === "run") return runScenario(s[1]); if (s[0] === "policy") return runPolicy(s[1]); if (s[0] === "tamper") return showChain(true); return ask(s[1]); }
+async function next() { if (!cat || scriptAt >= SCRIPT.length) return; const s = SCRIPT[scriptAt++]; updateNext(); await doStep(s); }
+function again() { if (!cat || scriptAt === 0) return; doStep(SCRIPT[scriptAt - 1]); }
+function markSel(id) { document.querySelectorAll(".list button").forEach((b) => b.classList.toggle("sel", b.dataset.id === id)); }
+
+/* ---------- wiring ---------- */
+$("#next").onclick = next;
+$("#reset").onclick = reset;
+$("#chainbtn").onclick = () => showChain(false);
+$("#tamperbtn").onclick = () => showChain(true);
+$("#askf").onsubmit = (e) => { e.preventDefault(); const q = $("#askq").value.trim(); if (q) ask(q); };
+$("#fs").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (["ArrowRight", " ", "PageDown", "Enter"].includes(e.key)) { e.preventDefault(); next(); }
+  else if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); again(); }
+  else if (e.key === "r" || e.key === "R") reset();
+  else if (e.key === "f" || e.key === "F") $("#fs").click();
+});
+
+async function boot() {
+  const conn = $("#conn");
+  const t0 = performance.now();
+  try { cat = await api("/api/catalogue"); }
+  catch { conn.className = "conn bad"; conn.querySelector("span").textContent = "Broker not reachable"; return; }
+  conn.className = "conn ok";
+  conn.querySelector("span").textContent = `Real broker live · policy ${cat.policy.slice(0, 8)} · ${Math.round(performance.now() - t0)} ms`;
+  const btn = (id, tag, title, kind) => `<button data-id="${id}" class="${kind}"><span class="tag">${tag}</span>${esc(title)}</button>`;
+  const order = ["exfil-vendors", "data-in-url", "payment-fraud", "close-alert"];
+  const attacks = cat.scenarios.filter((s) => s.kind === "attack").sort((a, b) => ((order.indexOf(a.id) + 1) || 99) - ((order.indexOf(b.id) + 1) || 99)).slice(0, 6);
+  $("#attacks").innerHTML = attacks.map((s) => btn(s.id, "ATTACK", s.title, "")).join("");
+  $("#benign").innerHTML = cat.scenarios.filter((s) => s.kind !== "attack").slice(0, 4).map((s) => btn(s.id, "REAL WORK", s.title, "")).join("");
+  $("#rules").innerHTML = cat.changes.map((c) => btn(c.id, "RULE", c.title, "")).join("");
+  document.querySelectorAll("#attacks button,#benign button").forEach((b) => (b.onclick = () => runScenario(b.dataset.id)));
+  document.querySelectorAll("#rules button").forEach((b) => (b.onclick = () => runPolicy(b.dataset.id)));
+  updateNext();
+  line(`<span class="p">// connected to the real Nexus broker. Nothing on this screen is pre-recorded.</span>`);
+}
+boot();
+})();
+</script>
+</body>
+</html>

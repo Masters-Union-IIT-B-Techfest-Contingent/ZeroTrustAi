@@ -101,6 +101,24 @@ async def guide(_request):
 
 app.add_route("/guide", guide)
 
+CONSOLE = ROOT / "playground" / "console.html"
+CLASSIC = ROOT / "playground" / "page.html"
+
+
+async def console_page(_request):
+    """The presenter console (deck styling, stage script, every control) is the hosted demo's main page."""
+    return HTMLResponse(CONSOLE.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+
+
+async def classic_page(_request):
+    return HTMLResponse(CLASSIC.read_text(encoding="utf-8"))
+
+
+from starlette.routing import Route  # noqa: E402
+
+app.router.routes.insert(0, Route("/", console_page))
+app.router.routes.insert(1, Route("/classic", classic_page))
+
 
 async def soc_ask(request):
     """The SOC page's Ask box: the real forensic assistant (nexus_broker.assistant, no model) on this demo's log."""
