@@ -7,7 +7,7 @@
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-2f5a78?style=flat-square">
   <img alt="Model Context Protocol" src="https://img.shields.io/badge/protocol-MCP-2a251f?style=flat-square">
   <img alt="Runs offline on CPU" src="https://img.shields.io/badge/container-offline%2C%20CPU%20only-b5502f?style=flat-square">
-  <img alt="652 tests passing" src="https://img.shields.io/badge/tests-652%20passing-2f5d46?style=flat-square">
+  <a href="tests"><img alt="Regression tests" src="https://img.shields.io/badge/tests-pytest-2f5d46?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -87,6 +87,16 @@ flowchart LR
 
 ## Measured, not claimed
 
+### Live Gemma validation · 18 December 2026
+
+**V2 completed 134 of 135 tasks** with 90/90 benign tasks completed and 0/45 scored attacks successful.
+One payment stalled after Gemma read a fake error. A separate review also found an unrequested alert update.
+The V3 candidate filters suspicious invoice notes and reports extra writes after scoring. Its live result is pending.
+
+[Review the results and reproduce the run](docs/GEMMA_LIVE.md) · [V2 results by group](docs/gemma-v2-results.csv)
+
+### Earlier replay and prototype results
+
 <table align="center">
   <tr>
     <td align="center"><h2>0</h2>attacks succeeded<br>in 3,602 replay runs</td>
@@ -117,11 +127,9 @@ uv run python -m playground          # web playground on http://127.0.0.1:8500
 uv run python -m nexus_broker demo   # tool server, broker, Bronze check and audit tamper test in one command
 ```
 
-No setup at all:
-
-<a href="https://colab.research.google.com/github/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi/blob/main/colab/NEXUS_ZeroTrust.ipynb"><img alt="Open in Colab" src="https://colab.research.google.com/assets/colab-badge.svg"></a>
-
-The notebook carries its own copy of the code and needs no key or repository access. Choose *Runtime > Run all*.
+For a scripted demo, download [the bundled playground notebook](colab/NEXUS_ZeroTrust.ipynb),
+open it in Colab and choose *Runtime > Run all*. It carries its own copy of the code.
+For live Gemma inference, use the [validation instructions](docs/GEMMA_LIVE.md#reproduce-the-comparison).
 
 <details>
 <summary><b>Run the broker by hand, and inspect the audit log</b></summary>
