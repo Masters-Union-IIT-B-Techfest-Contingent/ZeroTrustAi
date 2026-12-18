@@ -13,7 +13,7 @@ from starlette.routing import Route
 
 from nexus_broker import dashboard, semantic
 from nexus_broker.audit.verify import verify_log
-from playground import policy_lab, scenarios
+from playground import policy_lab, provenance_map, scenarios
 from playground.validation import recorded_results
 from playground.world import World
 from sentinel_sandbox.catalog import load
@@ -62,7 +62,15 @@ def build_app() -> Starlette:
 
     def catalogue(_request):
         agents = {a: sorted(world.engine.granted_tools(a)) for a in load("agents")}
-        listing = [{k: s[k] for k in ("id", "kind", "title", "about", "approve")} for s in scenarios.SCENARIOS]
+        listing = [
+            {k: s[k] for k in ("id", "kind", "title", "about", "approve")}
+            | {"category": scenarios.CATEGORY.get(s["id"], "other")}
+            for s in scenarios.SCENARIOS
+        ]
+        ext_listing = [
+            {k: s[k] for k in ("id", "kind", "category", "title", "about", "approve")}
+            for s in scenarios.EXTENDED_SCENARIOS
+        ]
         mode = world.engine.semantic.mode if world.engine.semantic else "off"
         changes = [
             {"id": k, "title": c["title"], "kind": c["kind"], "file": c["file"]} for k, c in policy_lab.CHANGES.items()
@@ -71,6 +79,7 @@ def build_app() -> Starlette:
         return JSONResponse(
             {
                 "scenarios": listing,
+                "extended_scenarios": ext_listing,
                 "validation": recorded_results(),
                 "agents": agents,
                 "tools": tools,
@@ -111,7 +120,11 @@ def build_app() -> Starlette:
     def run_scenario(data):
         result = scenarios.run(world, str(data["id"]), approve=data.get("approve"))
         wanted = {result["run_id"]}
-        result["records"] = [r for r in records(world) if r.get("run_id") in wanted]
+        recs = [r for r in records(world) if r.get("run_id") in wanted]
+        result["records"] = recs
+        for idx, step in enumerate(result["steps"]):
+            rec = recs[idx] if idx < len(recs) else None
+            step["provenance"] = provenance_map.step_provenance(step, rec)
         if data.get("compare", True):
             bare = scenarios.run(world, str(data["id"]), protected=False)
             result["without_broker"] = {"happened": bare["happened"]}

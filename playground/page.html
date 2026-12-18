@@ -3,38 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nexus. Zero Trust broker for AI agents</title>
+<title>Nexus · Zero Trust Broker for AI Agents</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
 <style>
 :root{
   color-scheme:light;
-  --ground:#f4eee0;--panel:#fffcf4;--sunk:#f8f3e6;--line:#e4dac3;--ink:#231f19;--soft:#5d564a;--faint:#90866f;
-  --accent:#1f4d3a;--clay:#bd5532;--accent-ink:#fbf6e9;--accent-tint:#e5ebdb;--dot:rgba(110,86,40,.11);
-  --allow:#2d6b45;--allow-tint:#e3ecda;--monitor:#8d6208;--monitor-tint:#f7e9c4;
-  --step:#2e5775;--step-tint:#dfe8ec;--block:#a93722;--block-tint:#f6ded3;
-  --shadow:0 1px 2px rgba(70,52,20,.07),0 10px 24px -18px rgba(70,52,20,.30);
-  --serif:"Sitka Display","Sitka Heading","Iowan Old Style","Palatino Linotype",Georgia,serif;
+  --ground:#ffffff;--panel:#eeeeee;--sunk:#f2f3ee;--line:rgba(29,29,27,.16);--ink:#1d1d1b;--soft:#5a615c;--faint:#6a6f6b;
+  --accent:#1d1d1b;--clay:#d7ff3b;--accent-ink:#d7ff3b;--accent-tint:#ced8d3;--dot:rgba(115,128,121,.16);
+  --allow:#246b4c;--allow-tint:#dcebe3;--monitor:#9a6700;--monitor-tint:#f4ebd2;
+  --step:#265885;--step-tint:#dce6ef;--block:#c83726;--block-tint:#f6dedb;
+  --shadow:none;
+  --serif:"Instrument Serif",Georgia,serif;
   --ease:cubic-bezier(.22,.8,.24,1);
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;min-height:100vh;color:var(--ink);font:15px/1.55 "Segoe UI Variable Text","Segoe UI",-apple-system,BlinkMacSystemFont,Inter,Roboto,sans-serif;
-  background:radial-gradient(circle,var(--dot) 1px,transparent 1.4px) 0 0/18px 18px,var(--ground);
-  background-attachment:fixed}
-h1,h2{font-family:var(--serif);margin:0;letter-spacing:-.008em;font-weight:700}
-h3{margin:0;font-weight:650}
-h2{font-size:27px;line-height:1.22}h3{font-size:15px}
+body{margin:0;min-height:100vh;color:var(--ink);font:15px/1.55 "DM Sans","Helvetica Neue",Arial,sans-serif;
+  background:var(--ground)}
+h1,h2{font-family:var(--serif);margin:0;letter-spacing:-.02em;font-weight:400}
+h3{margin:0;font-weight:600;font-family:"IBM Plex Mono",monospace;text-transform:uppercase;letter-spacing:.08em}
+h2{font-size:32px;line-height:1.15}h3{font-size:12px}
 p{margin:0}
-code,pre,.mono{font-family:"Cascadia Mono",Consolas,ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+code,pre,.mono{font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
 button,select,input,textarea{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:11px;padding:9px 16px;font-weight:550;
-  transition:transform .18s var(--ease),border-color .18s,background .18s,box-shadow .22s var(--ease)}
-button:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
-button:active{transform:scale(.975)}
+button{cursor:pointer;border:1px solid var(--line);background:var(--sunk);border-radius:10px;padding:9px 16px;font-weight:500;
+  transition:background-color .15s var(--ease),color .15s var(--ease),border-color .15s var(--ease)}
+button:hover{background:#1d1d1b;color:#d7ff3b;border-color:#1d1d1b}
+button:active{transform:scale(.98)}
 button:disabled{opacity:.6;cursor:default}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.primary{background:var(--accent);border-color:transparent;color:var(--accent-ink);padding:11px 22px;
-  box-shadow:0 8px 16px -10px rgba(31,77,58,.7)}
-.primary:hover{border-color:transparent;background:#173c2d;transform:translateY(-1px);box-shadow:0 12px 20px -10px rgba(31,77,58,.75)}
+:focus-visible{outline:3px solid #1d1d1b;outline-offset:2px}
+.primary{background:#d7ff3b;border-color:#d7ff3b;color:#1d1d1b;padding:11px 22px;font-family:"IBM Plex Mono",monospace;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.primary:hover{border-color:#1d1d1b;background:#1d1d1b;color:#d7ff3b}
 
 header{position:sticky;top:0;z-index:10;background:var(--panel);border-bottom:1px solid var(--line)}
 .wrap,main{width:100%;max-width:1360px;margin:0 auto;padding-left:32px;padding-right:32px}

@@ -3,6 +3,8 @@
 .githooks
 .claude
 .sentinel
+.stitch
+.DS_Store
 colab
 holdout
 tests
