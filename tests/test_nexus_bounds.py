@@ -28,16 +28,19 @@ def _one_run(engine: Engine, i: int) -> None:
 
 def test_run_state_is_capped_and_memory_stays_flat():
     engine = Engine(PolicyStore(POLICY_FILE), audit=None)
-    for i in range(1300):  # past one-off growth: interned strings, the eviction markers of earlier runs
+    limit = engine.policy.current().settings["limits"]["max_active_runs"]
+    for i in range(limit + 300):  # past one-off growth: interned strings, the eviction markers of earlier runs
         _one_run(engine, i)
     tracemalloc.start()
+    first = limit + 300
+    for i in range(first, first + limit + 100):  # fill the whole live window with traced objects
+        _one_run(engine, i)
     before = tracemalloc.take_snapshot()
-    for i in range(1300, 2300):
+    for i in range(first + limit + 100, first + limit + 1100):
         _one_run(engine, i)
     after = tracemalloc.take_snapshot()
     tracemalloc.stop()
     growth = sum(s.size_diff for s in after.compare_to(before, "filename"))
-    limit = engine.policy.current().settings["limits"]["max_active_runs"]
     assert len(engine._sessions) <= limit
     assert growth < 2 * 1024 * 1024, f"memory grew by {growth} bytes over 1,000 extra runs"
 

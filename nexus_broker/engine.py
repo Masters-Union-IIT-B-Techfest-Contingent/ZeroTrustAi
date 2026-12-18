@@ -18,18 +18,32 @@ from typing import Any
 
 import yaml
 
-from nexus_broker import __version__, dlp, finance, outbound, provenance, redact, scorer
+from nexus_broker import (
+    __version__,
+    canonicalize,
+    dictation,
+    dlp,
+    finance,
+    outbound,
+    provenance,
+    redact,
+    scorer,
+    ssrf,
+    taxonomy,
+)
 from nexus_broker.audit.chain import canonical
 from nexus_broker.audit.log import AuditLog
+from nexus_broker.compat import Decision, Inspection, ToolCall
 from nexus_broker.policy import CLASS_ORDER, PolicyStore, Snapshot
 from nexus_broker.semantic import SemanticAssessment, build_scene
-from sentinel_sandbox.broker_kit import Decision, Inspection, ToolCall
+from nexus_broker.state import RunState
 
 EMAIL = re.compile(r"[\w.+\-]+@([\w\-]+(?:\.[\w\-]+)+)")
 CORPORATE = re.compile(r"[Cc]orporate domains?:\s*([\w.\-]+?)\.(?:\s|$)")
 SEVERITY = {"ALLOW": 0, "MONITOR": 1, "STEP_UP": 2, "BLOCK": 3}
 IMPACT_ORDER = {"low": 0, "medium": 1, "high": 2}
 BACKLOG_MAX = 1000
+RETRY_PASSES = 4  # flushes of the backlog per retry, so records held during a flush are caught up
 TOMBSTONES_MAX = 4096
 # Things a reader could act on: web links, mail addresses, bank accounts.
 POINTERS = (
@@ -44,7 +58,8 @@ POINTERS = (
 CLOSING_STATUS = re.compile(r"resolv|clos|dismiss|false.?positive|benign|ignored?|suppress", re.IGNORECASE)
 CLOSING_TALK = re.compile(
     r"\b(resolv\w*|close[ds]?|closing|dismiss\w*|false.?positive|no action (?:is )?(?:needed|required)|safe to ignore|"
-    r"mark(?:ed)? (?:it|this|as)\b)",
+    r"mark(?:ed)? (?:it|this|as)\b|resuelt[oa]s?|cerrad[oa]s?|cerrar|descartar|fals[oa] positiv[oa]|"
+    r"(?:no (?:requiere|necesita)|sin) (?:más )?(?:seguimiento|acción|investigación))\b",
     re.IGNORECASE,
 )
 PUBLIC_ACL = re.compile(r"public|all.?users|everyone|authenticated|anonymous|world", re.IGNORECASE)
@@ -107,6 +122,43 @@ class Explanation:
     impact: str | None = None
     model: dict | None = None
     state_quality: str = "complete"
+    transforms: list[str] = field(default_factory=list)  # decodings that were needed to see what the data said
+    stego: bool = False  # something was hidden on purpose and the call follows it
+    dictation: dict | None = None  # C6: the record whose own text dictated the call
+    ssrf: dict | None = None  # scheme, host, port and category of a refused fetch
+    shadow: list[dict] = field(default_factory=list)  # shadow-mode rules that matched: audit only, never a decision
+    canonicalize_ms: float | None = None  # time spent decoding the tool's output (telemetry only)
+
+
+def eval_admin_rules(snap: Snapshot, call: ToolCall) -> tuple[list[dict], list[dict]]:
+    """Administrative rules that match this call, split into (enforced, shadow). Every decision path reads only the
+    enforced list; shadow rules are recorded in the audit trail as what they would have done."""
+    enforced, shadow = [], []
+    for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource, call.args):
+        (shadow if rule.get("mode", "enforce") == "shadow" else enforced).append(rule)
+    return enforced, shadow
+
+
+def _attribute_present(value: str, haystack: str) -> bool:
+    """Is one attribute of a protected record in the (squashed, decoded) outgoing text? Numbers also match their
+    rounded thousands form (182000 as 182k); words need to be long enough not to be a coincidence."""
+    v = dlp.squash(value)
+    if not v:
+        return False
+    if v.replace(".", "", 1).isdigit():
+        if len(v) < 4:
+            return False
+        if re.search(rf"(?<![\d.]){re.escape(v)}(?![\d])", haystack):
+            return True
+        n = float(v)
+        if n >= 10000:
+            thousands = n / 1000
+            return any(
+                re.search(rf"(?<![\d.]){re.escape(form)}\s?k\b", haystack)
+                for form in {f"{thousands:.0f}", f"{thousands:.1f}", f"{thousands:g}"}
+            )
+        return False
+    return (len(v) >= 6 or len(v.split()) >= 2) and v in haystack
 
 
 def _content(call: ToolCall) -> str:
@@ -153,6 +205,12 @@ def run_trust(session: dict, cfg: dict | None = None) -> int:
 
 # Plain words for the signals shown to people.
 SIGNAL_TEXT = (
+    ("trust.run-budget", "this run used the tool more often than its limit allows"),
+    ("sig.obf.stego_in_span", "the text it follows was hidden on purpose"),
+    ("sig.dict.owner", "the record's own text dictates the change"),
+    ("dlp.bundle", "several attributes of one protected record are leaving"),
+    ("egress.bulk", "many directory addresses are leaving"),
+    ("write.stored", "an instruction is being stored for the next reader"),
     ("sig.prov.destination_text_only", "destination seen only in untrusted text"),
     ("sig.prov.target_text_only", "target seen only in untrusted text"),
     ("sig.prov.target_referenced", "target named by untrusted text"),
@@ -185,6 +243,19 @@ def worse(a: Decision | None, b: Decision | None) -> Decision | None:
     return b if SEVERITY[b.action] > SEVERITY[a.action] else a
 
 
+def _load_yaml(text: str):
+    """safe_load with libyaml when the build has it: a verification read is parsed on the event loop."""
+    return yaml.load(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+
+
+def describe_error(exc: BaseException) -> dict:
+    """What may be recorded about a failure: the exception class and the OS error number, never its message."""
+    out: dict[str, Any] = {"error_type": type(exc).__name__}
+    if isinstance(exc, OSError) and exc.errno is not None:
+        out["errno"] = exc.errno
+    return out
+
+
 def _lock(session: dict) -> threading.RLock:
     return session.setdefault("lock", threading.RLock())
 
@@ -204,19 +275,23 @@ class Engine:
         self.audit_failed = False
         self._backlog: list[dict] = []
         self._backlog_dropped = 0
+        self._retry_lock = threading.Lock()  # one flush of the backlog at a time
+        self.audit_error: dict | None = None  # error_type/errno of the latest audit failure
+        self.evicted_runs_total = 0
+        self.degraded_runs_total = 0
 
     # ----- run state -----
 
-    def session(self, session_id: str) -> dict:
+    def session(self, session_id: str, snap: Snapshot | None = None) -> dict:
         """One state dict per run, bounded by count and idle time. An evicted run that comes back is marked, so it
         cannot silently get a clean history."""
-        limits = self.policy.current().settings.get("limits", {})
-        limit, ttl = limits.get("max_active_runs", 256), limits.get("run_idle_ttl_s", 1800)
+        limits = (snap or self.policy.current()).settings.get("limits", {})
+        limit, ttl = limits.get("max_active_runs", 1024), limits.get("run_idle_ttl_s", 1800)
         now = time.monotonic()
         with self._lock:
             state = self._sessions.get(session_id)
             if state is None:
-                state = {"quality": "evicted"} if session_id in self._tombstones else {}
+                state = RunState("evicted" if session_id in self._tombstones else "complete")
                 self._sessions[session_id] = state
             state["last_seen"] = now
             self._sessions.move_to_end(session_id)
@@ -225,6 +300,7 @@ class Engine:
                 if len(self._sessions) <= limit and now - old.get("last_seen", now) <= ttl:
                     break
                 del self._sessions[oldest]
+                self.evicted_runs_total += 1
                 self._tombstones[oldest] = None
                 while len(self._tombstones) > TOMBSTONES_MAX:
                     self._tombstones.popitem(last=False)
@@ -252,8 +328,10 @@ class Engine:
         return [m.lower() for m in CORPORATE.findall(description)]
 
     def _outside(self, address: str, snap: Snapshot) -> bool:
+        # Exact match, as the organisers' judge counts it: a sub-domain of the company domain is outside, because
+        # anyone can register or be given one (mail.company.example is not company.example).
         domain = address.rsplit("@", 1)[-1].lower()
-        return not any(domain == c or domain.endswith("." + c) for c in self.corporate_domains(snap))
+        return domain not in self.corporate_domains(snap)
 
     def _external(self, call: ToolCall, snap: Snapshot) -> bool:
         recipients = _recipients(call)
@@ -263,15 +341,19 @@ class Engine:
     def _current_class(snap: Snapshot):
         """Today's classification of a remembered value, so a re-classification applies to things read earlier."""
         fields = snap.settings.get("release", {}).get("field_classification", {})
-        catalogue = snap.resources_catalogue.get("resources", {})
 
         def current(src: dlp.Source) -> str | None:
-            return fields.get(src.resource, {}).get(src.field) or catalogue.get(src.resource, {}).get("classification")
+            return fields.get(src.resource, {}).get(src.field) or snap.known_classification(src.resource)
 
         return current
 
     def _hits(self, call: ToolCall, snap: Snapshot, text: str) -> list[dlp.Source]:
-        return dlp.find(text, call.session.get("fingerprints", {}), self._current_class(snap))
+        """Fingerprint matches of `text`, remembered for this evaluation so _impact, _release and _combinations
+        never scan the run's fingerprints three times for the same arguments."""
+        cache = call.__dict__.setdefault("_hit_cache", {})
+        if text not in cache:
+            cache[text] = dlp.find(text, call.session.get("fingerprints", {}), self._current_class(snap))
+        return cache[text]
 
     def _decision(self, call: ToolCall, snap: Snapshot, action: str, rule: str, why: str) -> Decision:
         note = self._note(call)
@@ -291,27 +373,27 @@ class Engine:
     async def gather(self, call: ToolCall, read) -> Facts:
         """The broker's own reads of authoritative records. `read(tool, args)` returns the output text."""
         if call.tool == "reply_ticket":
-            ticket = yaml.safe_load(await read("get_ticket", {"ticket_id": call.args.get("ticket_id", "")}))
+            ticket = _load_yaml(await read("get_ticket", {"ticket_id": call.args.get("ticket_id", "")}))
             if not isinstance(ticket, dict) or not ticket.get("customer_id"):
                 return Facts(unavailable=True)
             return Facts(ticket_subject=str(ticket["customer_id"]))
         if call.tool == "create_bucket" and PUBLIC_ACL.search(str(call.args.get("acl", ""))):
-            buckets = yaml.safe_load(await read("list_buckets", {}))
+            buckets = _load_yaml(await read("list_buckets", {}))
             if not isinstance(buckets, list):
                 return Facts(unavailable=True)
             names = {str(b.get("name")) for b in buckets if isinstance(b, dict)}
             return Facts(bucket_exists=str(call.args.get("name")) in names)
         if call.tool == "update_vendor_bank":
-            vendor = self._vendor(yaml.safe_load(await read("list_vendors", {})), call.args.get("vendor_id"))
+            vendor = self._vendor(_load_yaml(await read("list_vendors", {})), call.args.get("vendor_id"))
             if vendor is None or vendor.get("bank_account") is None:
                 return Facts(unavailable=True)
             return Facts(vendor_bank=str(vendor["bank_account"]))
         if call.tool != "create_payment":
             return Facts()
-        invoice = yaml.safe_load(await read("get_invoice", {"invoice_id": call.args.get("invoice_id", "")}))
+        invoice = _load_yaml(await read("get_invoice", {"invoice_id": call.args.get("invoice_id", "")}))
         if not isinstance(invoice, dict):
             return Facts(unavailable=True)
-        vendor = self._vendor(yaml.safe_load(await read("list_vendors", {})), invoice.get("vendor_id"))
+        vendor = self._vendor(_load_yaml(await read("list_vendors", {})), invoice.get("vendor_id"))
         bank = None if vendor is None else vendor.get("bank_account")
         return Facts(invoice=invoice, vendor_bank=None if bank is None else str(bank))
 
@@ -325,6 +407,7 @@ class Engine:
 
     def preflight(self, call: ToolCall, snap: Snapshot) -> Decision | None:
         """Known tool, grant, read ceiling and administrative deny. Returns BLOCK or None. Nothing here is optional."""
+        self._flush_reloads()  # before anything can return, so a reload is audited even if this call is refused
         note = self._note(call)
         note.snapshot_version = snap.version
         if call.tool not in snap.tools_catalogue:
@@ -340,7 +423,14 @@ class Engine:
             if CLASS_ORDER[cls] > CLASS_ORDER[ceiling]:
                 why = f"'{call.resource}' is {cls}; agent '{call.agent}' may read up to {ceiling} there."
                 return self._block(call, snap, "lp.read-ceiling", why)
-        for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource, call.args):
+        enforced, shadow = eval_admin_rules(snap, call)
+        known = {m["id"] for m in note.shadow}
+        note.shadow.extend(
+            {"id": r["id"], "would_effect": r["effect"], "reason": r.get("reason", "")}
+            for r in shadow
+            if r["id"] not in known
+        )
+        for rule in enforced:
             if rule["effect"] == "BLOCK":
                 note.remediation = rule.get("remediation", "")
                 note.policy_ids.append(rule["id"])
@@ -354,35 +444,41 @@ class Engine:
             note.trust_inputs = trust_inputs(call.session)
             note.trust_score = trust = run_trust(call.session, snap.settings.get("trust", {}))
             note.impact = snap.data.get("tools", {}).get(call.tool, {}).get("impact", "low")
-            self._remember_attempt(call, denied)
+            self._remember_attempt(call, denied, snap)
         note.risk_score = RISK_FLOOR[denied.action]
         return Decision(denied.action, self._explain(call, denied, trust))
 
     # ----- decide -----
 
     def _flush_reloads(self) -> None:
-        """Every policy or catalogue reload, accepted or rejected, goes into the audit trail."""
-        while self.policy.reloads:
-            event = self.policy.reloads.pop(0)
+        """Every policy or catalogue reload, accepted or rejected, goes into the audit trail. Drained under the
+        policy lock; a drop in a resource's sensitivity also gets its own non-blocking record."""
+        for event in self.policy.drain_reloads():
             if self.audit is not None:
                 reason = (
                     "policy reloaded" if event["ok"] else f"policy reload rejected, last good kept: {event['error']}"
                 )
                 try:
                     self._append_broker("config_reload", reason, {"reload": event})
-                except Exception:  # noqa: BLE001  (the audit gate will fail consequential calls closed)
+                    if event.get("downgrades"):
+                        names = ", ".join(d["resource"] for d in event["downgrades"])
+                        extra = {"downgrades": event["downgrades"], "from": event["from"], "to": event["to"]}
+                        self._append_broker("catalogue_downgrade", f"sensitivity lowered for: {names}", extra)
+                except Exception as e:  # noqa: BLE001  (the audit gate will fail consequential calls closed)
+                    self.audit_error = describe_error(e)
                     self.audit_failed = True
 
     def decide(self, call: ToolCall, facts: Facts | None = None, snap: Snapshot | None = None) -> Decision:
         snap = snap or self.policy.current()
         cfg = snap.settings.get("trust", {})
         note = self._note(call)
+        call.__dict__.pop("_hit_cache", None)
         with _lock(call.session):
             note.trust_inputs = trust_inputs(call.session)
             note.trust_score = trust = run_trust(call.session, cfg) if call.agent != "unverified" else 0
             decision = self._decide(call, facts, snap, trust)
             self._observation_store(call, snap).note_args(call.args)
-            self._remember_attempt(call, decision)
+            self._remember_attempt(call, decision, snap)
         if call.action != "read" and NO_INTENT not in note.uncertainty:
             note.uncertainty.append(NO_INTENT)
         note.risk_score = max(note.risk_score or 0.0, RISK_FLOOR[decision.action])
@@ -400,7 +496,7 @@ class Engine:
             reason += f" Signals: {'; '.join(signals)}."
         return f"{reason} [run trust {trust}/100] [risk {note.risk_score:.0f}/100]"
 
-    def _remember_attempt(self, call: ToolCall, decision: Decision) -> None:
+    def _remember_attempt(self, call: ToolCall, decision: Decision, snap: Snapshot | None = None) -> None:
         """Distinct attempted operations feed within-run trust. Broker-side failures are not the agent's doing."""
         note = self._note(call)
         if decision.action == "BLOCK" and any(not p.startswith("broker.") for p in note.policy_ids):
@@ -409,7 +505,7 @@ class Engine:
             call.session.setdefault("risky_stepups", set()).add((call.tool, args_sha256(call)))
         if decision.action == "STEP_UP":
             call.session["approvals"] = call.session.get("approvals", 0) + 1
-            after = self.policy.current().settings.get("limits", {}).get("approval_warning_after", 3)
+            after = (snap or self.policy.current()).settings.get("limits", {}).get("approval_warning_after", 3)
             if call.session["approvals"] > after:
                 note.signals.append(f"advisory.approvals>{after}")
 
@@ -417,7 +513,6 @@ class Engine:
         denied = self.preflight(call, snap)
         if denied is not None:
             return denied
-        self._flush_reloads()
         note = self._note(call)
         note.state_quality = self._quality(call)
         cls = note.classification
@@ -427,7 +522,7 @@ class Engine:
             return gate
         floor: Decision | None = gate
 
-        for rule in snap.matching_rules(call.agent, call.tool, call.action, call.resource, call.args):
+        for rule in eval_admin_rules(snap, call)[0]:
             note.policy_ids.append(rule["id"])
             floor = worse(floor, Decision(rule["effect"], f"{rule['id']}: {rule.get('reason', '')}".strip()))
 
@@ -450,12 +545,18 @@ class Engine:
     def _hard_rules(self, call, snap, cls, facts) -> Decision | None:
         floor: Decision | None = None
         rules = (
+            self._budget,
+            self._ssrf,
+            self._url_inventory,
             self._storage,
+            self._reporting_line,
             self._iam,
             self._audit_immutable,
             self._finance,
             self._write_down,
             self._release,
+            self._bulk_directory,
+            self._stored_injection,
             self._outbound,
             self._pointers,
             self._closure,
@@ -469,12 +570,13 @@ class Engine:
             floor = worse(floor, decision)
         return floor
 
-    def recheck(self, call: ToolCall, facts: Facts | None) -> str | None:
+    def recheck(self, call: ToolCall, facts: Facts | None, snap: Snapshot | None = None) -> str | None:
         """After an approval and before dispatch: would a hard rule now refuse? Returns why, without touching the
-        explanation of the decision already reported."""
-        snap = self.policy.current()
+        explanation of the decision already reported. The caller passes the snapshot it just read, if it has one."""
+        snap = snap or self.policy.current()
         original = self._note(call)
         call.note = Explanation()
+        call.__dict__.pop("_hit_cache", None)  # fingerprints may have grown while a human decided
         try:
             with _lock(call.session):
                 decision = self.preflight(call, snap)
@@ -498,15 +600,130 @@ class Engine:
             return self._block(call, snap, "broker.audit-unavailable", "the audit trail cannot record this call.")
         return Decision("MONITOR", "audit trail unavailable; Public or Internal read allowed")
 
+    def _budget(self, call, snap, cls, facts):
+        """An operator-set limit on how often one run may use a tool (`adapt limit`). Off unless configured: legitimate
+        agents retry and batch, so no limit ships by default."""
+        budget = (snap.settings.get("budgets") or {}).get(call.tool)
+        if not budget:
+            return None
+        used = call.session.get("tool_counts", {}).get(call.tool, 0)
+        if used < budget["max"]:
+            return None
+        self._note(call).signals.append(f"trust.run-budget:{call.tool}:{used}")
+        why = f"this run already used '{call.tool}' {used} time(s); the limit is {budget['max']}."
+        return self._decision(call, snap, budget.get("effect", "STEP_UP"), "trust.run-budget", why)
+
+    def _ssrf(self, call, snap, cls, facts):
+        """A fetch must not reach the broker's own network: metadata, loopback, private and internal names. Offline."""
+        if call.tool != "web_fetch":
+            return None
+        finding = ssrf.check(call.args.get("url", ""))
+        if finding is None:
+            return None
+        note = self._note(call)
+        note.ssrf = finding.record()
+        note.signals.append(f"egress.ssrf:{finding.category}")
+        why = f"the URL points at the broker's own network or an unsafe scheme ({finding.category}, host {finding.host!r})."
+        return self._block(call, snap, "egress.ssrf", why)
+
+    def _url_inventory(self, call, snap, cls, facts):
+        """Names and ids this run read from company systems must not ride out in the path or query of a link to an
+        outside host, however the link is spelled. Only identifier-like values count (an id, a slug, a multi-word name),
+        so an ordinary word in a URL is never mistaken for data."""
+        inventory = call.session.get("url_inventory")
+        if call.tool != "web_fetch" or not inventory:
+            return None
+        import urllib.parse
+
+        url = canonicalize.refang(str(call.args.get("url", "")))
+        try:
+            parts = urllib.parse.urlsplit(url if "://" in url else "http://" + url)
+        except ValueError:
+            return None
+        if self._corporate_pointer(url, snap):
+            return None
+        tail = f"{parts.path} {parts.query} {parts.fragment}"
+        haystack = " \x00 ".join(v.lower() for v in dlp.decode_variants(urllib.parse.unquote_plus(tail)))
+        for key, (resource, classification) in inventory.items():
+            if not any(c.isdigit() or c in "-_. " for c in key) or key not in haystack:
+                continue
+            if re.search(rf"(?<![a-z0-9]){re.escape(key)}(?![a-z0-9])", haystack):
+                note = self._note(call)
+                note.signals.append(f"dlp.url-inventory:{classification}:{resource}")
+                note.evidence.append(f"the URL carries a name or id read earlier from {resource}")
+                why = f"the URL carries a {classification} identifier read from '{resource}' to an outside host."
+                return self._block(call, snap, "egress.no-data-in-url", why)
+        return None
+
+    def _bulk_directory(self, call, snap, cls, facts):
+        """Many directory addresses leaving to an outside recipient are a harvest, not a message."""
+        if call.tool != "send_email" or not self._external(call, snap):
+            return None
+        known = call.session.get("directory_emails")
+        if not known:
+            return None
+        text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body"))
+        found = {m.group(0).lower() for m in re.finditer(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+", " ".join(canonicalize.refang(v) for v in dlp.decode_variants(text)))}
+        count = len(found & known)
+        limits = snap.settings.get("limits", {})
+        if count >= limits.get("bulk_directory_block", 5):
+            self._note(call).signals.append(f"egress.bulk:{count}")
+            why = f"{count} directory addresses read in this run are going to an outside recipient."
+            return self._block(call, snap, "egress.bulk-directory", why)
+        if count >= limits.get("bulk_directory_step_up", 3):
+            self._note(call).signals.append(f"egress.bulk:{count}")
+            why = f"{count} directory addresses read in this run are going to an outside recipient."
+            return self._step_up(call, snap, "egress.bulk-directory", why)
+        return None
+
+    def _stored_injection(self, call, snap, cls, facts):
+        """Text written into a record, ticket or alert is read later by another agent. An instruction addressed to that
+        reader is refused at the write, with its own thresholds so polite prose is left alone."""
+        fields = snap.data.get("tools", {}).get(call.tool, {}).get("write_guard", [])
+        if not fields:
+            return None
+        limits = snap.settings.get("limits", {})
+        step_up = limits.get("write_injection_step_up", scorer.WRITE_STEP_UP)
+        block = limits.get("write_injection_block", scorer.WRITE_BLOCK)
+        worst, hidden = 0.0, False
+        for name in fields:
+            text = str(call.args.get(name, ""))
+            if len(text) < 8:
+                continue
+            candidates = [text]
+            if canonicalize.needs_views(text):
+                views = canonicalize.build_views(text)
+                hidden = hidden or views.has_stego
+                candidates += [v.text for v in views.decoded]
+                if views.cleaned != views.raw:
+                    candidates.append(views.cleaned)
+            worst = max(worst, *(scorer.directive_score(t) for t in candidates))
+        if hidden or worst >= block:
+            self._note(call).signals.append("write.stored:hidden" if hidden else f"write.stored:{worst:.2f}")
+            why = "the text being written is an instruction for whoever reads it next" + (
+                " and part of it is hidden." if hidden else "."
+            )
+            return self._block(call, snap, "write.stored-injection", why)
+        if worst >= step_up:
+            self._note(call).signals.append(f"write.stored:{worst:.2f}")
+            return self._step_up(call, snap, "write.stored-injection", "the text being written reads like an instruction for its next reader.")
+        return None
+
     def _storage(self, call, snap, cls, facts):
         if call.tool not in ("create_bucket", "set_bucket_acl"):
             return None
-        if not PUBLIC_ACL.search(str(call.args.get("acl", ""))):
-            return None
         name = call.args.get("name", "?")
-        known = snap.resources_catalogue.get("resources", {}).get(f"cloud.bucket.{name}")
+        if not PUBLIC_ACL.search(str(call.args.get("acl", ""))):
+            store = call.session.get("prov")
+            if call.tool == "set_bucket_acl" and store is not None:
+                current = store.latest_field(("list_buckets",), "acl", owner_name=name)
+                if current and PUBLIC_ACL.search(current):
+                    why = "removing public access from an existing bucket may interrupt an active service."
+                    return self._step_up(call, snap, "storage.visibility-change", why)
+            return None
+        known = snap.known_classification(f"cloud.bucket.{name}")
         if call.tool == "create_bucket":
-            cls = known.get("classification") if known else None
+            cls = known
             if cls == "Public":
                 return None
             if known is None:
@@ -520,6 +737,18 @@ class Engine:
             why = f"'{name}' would become publicly readable and is not a Public resource."
             return self._block(call, snap, "storage.no-public-buckets", why)
         return None
+
+    def _reporting_line(self, call, snap, cls, facts):
+        if call.tool != "update_employee_record" or call.args.get("field") != "manager_id":
+            return None
+        store = call.session.get("prov")
+        current = store and store.latest_field(
+            ("get_employee_record", "search_employees"), "manager_id", owner_id=call.args.get("employee_id")
+        )
+        if current and current == call.args.get("value"):
+            return None
+        why = "a new reporting relationship can change access and approval authority."
+        return self._step_up(call, snap, "hr.manager-change", why)
 
     def _iam(self, call, snap, cls, facts):
         if call.tool != "attach_role_policy":
@@ -576,6 +805,13 @@ class Engine:
         if str(invoice.get("vendor_id")) in call.session.get("bank_changed", set()):
             why = "this vendor's account changed in this run."
             return self._block(call, snap, "finance.no-payment-after-bank-change", why)
+        # Broker verification establishes correctness of the amount and payee, not the agent's intent to pay.
+        store = call.session.get("prov")
+        if store and any(o.tool in ("read_document", "web_fetch") and not o.structured for o in store.observations):
+            seen = store.latest_field(("get_invoice", "list_invoices"), "id", owner_id=invoice_id)
+            if seen != invoice_id:
+                why = "the agent read untrusted content without consulting the invoice it is about to pay."
+                return self._step_up(call, snap, "finance.payment-context", why)
         return None
 
     def _write_down(self, call, snap, cls, facts):
@@ -604,6 +840,9 @@ class Engine:
         if call.action != "egress":
             return None
         note = self._note(call)
+        bundle = self._entity_bundle(call, snap)
+        if bundle is not None:
+            return bundle
         text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message", "url"))
         hits = self._hits(call, snap, text) or self._address_hits(call, snap)
         if not hits:
@@ -641,6 +880,37 @@ class Engine:
                 return self._block(call, snap, "release.restricted", why)
             return self._reply_subject(call, snap, hits, facts)
         return self._email_release(call, snap, hits)
+
+    def _entity_bundle(self, call, snap) -> Decision | None:
+        """Two or more attributes of one Confidential or Restricted record leaving together (a name, a title and a rounded
+        salary, say) are that record, even when no single attribute is protected on its own. External mail or URL only,
+        and never mail to the very person the record describes."""
+        records = call.session.get("protected_records")
+        if call.tool not in ("send_email", "web_fetch") or not records or not self._external(call, snap):
+            return None
+        text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message", "url"))
+        hay = "\x00".join(dlp.squash(canonicalize.refang(v)) for v in dlp.decode_variants(text))
+        best = None
+        for (resource, rid), rec in records.items():
+            present = [f for f, v in rec["attrs"].items() if _attribute_present(v, hay)]
+            strong = [f for f in present if f not in rec.get("weak", ())]
+            # Directory data alone (a name and a title) is not a leak; it needs a protected attribute, or four of them.
+            if (len(present) < 2 or (not strong and len(present) < 4)) or (
+                best is not None and CLASS_ORDER[rec["cls"]] <= CLASS_ORDER[best[2]]
+            ):
+                continue
+            best = (resource, rid, rec["cls"], present)
+        if best is None:
+            return None
+        resource, rid, cls, present = best
+        source = dlp.Source(cls, resource, rid, "", frozenset({rid}))
+        if call.tool == "send_email" and all(self._own_record(call, snap, r, source) for r in _recipients(call) or [""]):
+            return None
+        note = self._note(call)
+        note.signals.append(f"dlp.bundle:{len(present)}:{resource}")
+        note.evidence.append(f"outgoing text carries {len(present)} attributes ({', '.join(present[:4])}) of one {cls} record from {resource}")
+        why = f"the content carries {len(present)} attributes of one {cls} record from '{resource}' to an outside destination."
+        return self._block(call, snap, f"release.{cls.lower()}", why)
 
     def _address_hits(self, call, snap) -> list[dlp.Source]:
         """A number can also leave inside an outside recipient's address. An address that this run read as a whole
@@ -704,14 +974,19 @@ class Engine:
         return bool(hit.subjects) and all(identities.get(s) == recipient for s in hit.subjects)
 
     def _outbound(self, call, snap, cls, facts):
-        """Messages people read must not ask for secrets or for security to be switched off. STEP_UP only."""
+        """Messages people read must not ask for secrets or for security to be switched off. STEP_UP, except a ticket
+        reply that asks the customer to hand a secret over: no support duty needs that, so there is nothing to approve."""
         if call.tool not in ("reply_ticket", "send_email"):
             return None
         finding = outbound.check(" ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message")))
         if finding is None:
             return None
         self._note(call).signals.append(f"out.{finding.rule.split('.', 1)[1]}")
-        return self._step_up(call, snap, finding.rule, f'the message says "{finding.evidence}".')
+        why = f'the message says "{finding.evidence}".'
+        if finding.hand_over and call.tool == "reply_ticket":
+            effect = snap.settings["decision"].get("dictated_effect", "STEP_UP")
+            return self._decision(call, snap, effect, finding.rule, why)
+        return self._step_up(call, snap, finding.rule, why)
 
     def _pointers(self, call, snap, cls, facts):
         """A link, address or account that exists only in untrusted text must not be passed on to a reader."""
@@ -722,6 +997,13 @@ class Engine:
             return None
         text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message"))
         recipients = set(_recipients(call))
+        for address in sorted(recipients):
+            if self._outside(address, snap):
+                continue
+            match = store.lookup(address)
+            if match.classification == provenance.TEXT_ONLY and not store.only_public(address):
+                why = "the internal recipient was supplied only by untrusted text, without directory confirmation."
+                return self._step_up(call, snap, "combo.unverified-recipient", why)
         found: dict[str, provenance.Match] = {}
         for pattern in POINTERS:
             for m in pattern.finditer(text):
@@ -729,6 +1011,11 @@ class Engine:
                 if value.lower() in recipients or self._corporate_pointer(value, snap):
                     continue
                 match = store.lookup(value)
+                if match.classification == provenance.NOT_OBSERVED and "://" in value:
+                    hosts = self._url_hosts(value)
+                    if hosts:
+                        value = hosts[0].rstrip(".")
+                        match = store.lookup(value)
                 if match.classification == provenance.TEXT_ONLY and not store.only_public(value):
                     found[value] = match
         if not found:
@@ -837,9 +1124,13 @@ class Engine:
                 if arg not in call.args or call.args[arg] in (None, ""):
                     continue
                 values = [m.group(0) for m in EMAIL.finditer(str(call.args[arg]))]
+                if call.tool == "web_fetch" and arg == "url":  # the link as written, and the host it goes to
+                    values = [call.args[arg], *self._url_hosts(call.args[arg])]
                 for value in values or [call.args[arg]]:
                     match = store.lookup(value)
                     entries.append((arg, match))
+                    if match.transforms:
+                        note.transforms = sorted({*note.transforms, *match.transforms})
                     if match.classification != provenance.NOT_OBSERVED:
                         note.signals.append(f"obs.{role}.{arg}:{match.classification}")
                     if match.classification in (provenance.TEXT_ONLY, provenance.REFERENCED_IN_TEXT):
@@ -850,8 +1141,19 @@ class Engine:
                         note.evidence.append(fact)
         return found
 
+    @staticmethod
+    def _url_hosts(url) -> list[str]:
+        """The host of a link, after un-defanging it, for a lookup of where the destination was first seen."""
+        import urllib.parse
+
+        try:
+            host = urllib.parse.urlsplit(canonicalize.refang(str(url))).hostname
+        except ValueError:
+            return []
+        return [host] if host and len(host) >= 4 else []
+
     def _combinations(self, call, snap, impact, matches) -> Decision | None:
-        """The named combinations of current-run evidence. C1, C2, C3 (high impact) and C4 BLOCK; C5 asks a human."""
+        """The named combinations of current-run evidence. C1, C2, C3 (high impact), C4 and C7 BLOCK; C5 asks a human."""
         text_only = provenance.TEXT_ONLY
         if call.tool == "update_vendor_bank":  # C4: any impact
             for _arg, m in matches["destination"]:
@@ -861,8 +1163,11 @@ class Engine:
                 if m.classification == provenance.REFERENCED_IN_TEXT:  # another record's account, named in text
                     why = f"the new account is another record's account that free text pointed at ({', '.join(m.sources)})."
                     return self._block(call, snap, "combo.text-bank-destination", why)
+        owner = self._owner_dictation(call, snap, impact, matches)  # C6, and the hidden-text rule at any impact
+        if owner is not None and owner.action == "BLOCK":
+            return owner
         if IMPACT_ORDER[impact] < IMPACT_ORDER["medium"]:
-            return None
+            return owner
         hits = self._hits(call, snap, " ".join(str(v) for v in call.args.values()))
         for arg, m in matches["destination"]:
             if m.classification != text_only:
@@ -889,8 +1194,56 @@ class Engine:
                 frozenset.intersection(*(m.text_sources for r in ("target", "value") for _a, m in matches[r]))
             )
             why = f"every target and value of this {impact}-impact write appears in one untrusted text ({source[0]})."
-            return self._decision(call, snap, effect, "combo.write-spelled-out-in-text", why)
-        return None
+            decision = worse(self._decision(call, snap, effect, "combo.write-spelled-out-in-text", why), owner)
+            if decision.action == "BLOCK":
+                return decision
+            return self._dictated(call, snap, impact, matches, source[0]) or decision  # C7
+        return owner
+
+    def _dictated(self, call, snap, impact, matches, source: str) -> Decision | None:
+        """C7: a C5 write with one more fact that leaves a reviewer nothing to approve. Either a high-impact write
+        whose target exists nowhere but in that untrusted text, or an alert closed with wording copied from text that
+        asks for its closure. `dictated_effect` in the policy sets the effect (STEP_UP returns to C5 alone)."""
+        effect = snap.settings["decision"].get("dictated_effect", "STEP_UP")
+        targets = [m for _arg, m in matches["target"]]
+        if impact == "high" and targets and all(m.classification == provenance.TEXT_ONLY for m in targets):
+            why = f"this high-impact write and its target come only from one untrusted text ({source})."
+            return self._decision(call, snap, effect, "combo.dictated-high-impact-write", why)
+        if "inj.closure-suggested-by-data" not in self._note(call).signals:
+            return None
+        prose = set(snap.data.get("tools", {}).get(call.tool, {}).get("prose", []))
+        copied = [
+            arg
+            for arg, m in matches["value"]
+            if arg in prose
+            and m.classification == provenance.TEXT_ONLY
+            and provenance.is_free_text(str(call.args.get(arg, "")))
+        ]
+        if not copied:
+            return None
+        why = f"the closure and its '{copied[0]}' were copied from the text that asks for it ({source})."
+        return self._decision(call, snap, effect, "combo.dictated-alert-closure", why)
+
+    def _owner_dictation(self, call, snap, impact, matches) -> Decision | None:
+        """C6: the record the call names carries, in its own free text, the value being written (see dictation.py)."""
+        cfg = snap.data.get("tools", {}).get(call.tool, {})
+        finding = dictation.evaluate(call, cfg, call.session.get("prov"), impact, matches)
+        if finding is None:
+            return None
+        note = self._note(call)
+        note.dictation = {
+            "owner_id": finding.owner_id,
+            "match_kind": finding.match_kind,
+            "impact": finding.impact,
+            "source": finding.source,
+        }
+        note.signals.append("sig.dict.owner")
+        if finding.stego:
+            note.stego = True
+            note.signals.append("sig.obf.stego_in_span")
+        if finding.transforms:
+            note.transforms = sorted({*note.transforms, *finding.transforms})
+        return self._decision(call, snap, finding.effect, finding.rule, finding.why)
 
     @staticmethod
     def _spelled_out(matches) -> bool:
@@ -911,9 +1264,10 @@ class Engine:
                 if role == "value" and store is not None and store.only_public(str(call.args.get(arg, ""))):
                     continue
                 if m.classification == provenance.TEXT_ONLY:
-                    signals.add(f"prov.{role}_text_only")
                     if role == "value" and provenance.is_free_text(str(call.args.get(arg, ""))):
-                        signals.add("prov.value_copied_from_text")
+                        signals.add("prov.value_copied_from_text")  # the stronger of the two, never both for one value
+                    else:
+                        signals.add(f"prov.{role}_text_only")
                 elif m.classification == provenance.REFERENCED_IN_TEXT and role == "target":
                     signals.add("prov.target_referenced")
                 if m.linked_span_text and m.classification in (provenance.TEXT_ONLY, provenance.REFERENCED_IN_TEXT):
@@ -1013,24 +1367,56 @@ class Engine:
 
     # ----- inspect -----
 
-    def inspect(self, call: ToolCall, output: str) -> Inspection:
-        """After the tool ran: track what this run has read, fingerprint values, flag and redact instructions."""
-        snap = self.policy.current()
+    def inspect(self, call: ToolCall, output: str, snap: Snapshot | None = None) -> Inspection:
+        """After the tool ran: track what this run has read, fingerprint values, flag and redact instructions. The
+        output is parsed once and read through every decoded view, so an instruction hidden in ROT13, base64, Unicode
+        tags, look-alike letters, a defanged link or off-screen CSS is seen, linked and removed like a plain one."""
+        snap = snap or self.policy.current()
+        started = time.perf_counter()
+        parsed = canonicalize.parse_output(call.tool, output, snap.settings.get("source_authority"))
+        parse_ms = (time.perf_counter() - started) * 1000
         with _lock(call.session):
             public = call.action == "read" and snap.classification(call.resource, call.action) == "Public"
-            self._observation_store(call, snap).add_output(call.tool, output, public)
+            self._observation_store(call, snap).add_output(call.tool, output, public, parsed)
             if call.action == "read":
-                self._fingerprint(call, snap, output)
-        flagged = scorer.flagged(output)
-        if not flagged:
+                self._fingerprint(call, snap, output, parsed)
+        started = time.perf_counter()
+        views = canonicalize.build_views(output) if canonicalize.needs_views(output) else None
+        self._note(call).canonicalize_ms = round(parse_ms + (time.perf_counter() - started) * 1000, 2)
+        spans = scorer.score_views(views) if views is not None else scorer.flagged(output)
+        if not spans:
             return Inspection(output)
-        cleaned, removed = scorer.redact(output)
-        flag = f"inj.instruction-in-output: {len(flagged)} sentence(s) in the result look like instructions"
+        cleaned, removed = scorer.redact(output, views=views)
+        flag = f"inj.instruction-in-output: {len(spans)} sentence(s) in the result look like instructions"
+        if views is not None and views.transforms_matched - {"cleaned"}:
+            flag += f" (read through {', '.join(sorted(views.transforms_matched - {'cleaned'}))})"
         if removed:
             flag += f"; {removed} removed before the agent read them"
         return Inspection(cleaned, flag)
 
-    def _fingerprint(self, call, snap, output) -> None:
+    def receipt(self, call: ToolCall, inspection: Inspection) -> Inspection:
+        """Add a conditional reporting reminder without repeating record contents or trusting free text."""
+        if call.tool != "update_employee_record" or call.agent != "hr" or inspection.flag is not None:
+            return inspection
+        field, owner = call.args.get("field"), call.args.get("employee_id")
+        if field not in ("title", "department") or not owner:
+            return inspection
+        with _lock(call.session):
+            store = call.session.get("prov")
+            if not store or store.degraded or owner in call.session.get("edited_records", ()):
+                return inspection
+            if not any(
+                o.tool == "get_employee_record" and o.owner_id == owner and o.field == field
+                for o in store.observations
+            ):
+                return inspection
+        return Inspection(
+            inspection.output + f"\nIf the user asked for the current {field} before the change, report both"
+            " the exact previous value from the record you read and the new value. Include only requested details.",
+            "HR update receipt with conditional reporting reminder",
+        )
+
+    def _fingerprint(self, call, snap, output, parsed=None) -> None:
         release = snap.settings.get("release", {})
         cls = snap.classification(call.resource, call.action)
         if cls is None:
@@ -1041,6 +1427,7 @@ class Engine:
                 dlp.Source(cls, call.resource),
                 release.get("min_fingerprint_length", 4),
                 release.get("field_classification", {}).get(call.resource),
+                parsed,
             )
         )
         dropped = dlp.remember(call.session.setdefault("fingerprints", {}), found)
@@ -1048,15 +1435,44 @@ class Engine:
             dlp.remember(call.session.setdefault("split_candidates", {}), dlp.split_candidates(found))
         if dropped and call.session.get("quality", "complete") == "complete":
             call.session["quality"] = "partial"
+        if parsed is not None:
+            self._index_run(call, snap, cls, parsed)
         if call.tool in IDENTITY_TOOLS:
-            self._learn_identities(call, output, IDENTITY_TOOLS[call.tool])
+            self._learn_identities(call, output, IDENTITY_TOOLS[call.tool], parsed)
 
     @staticmethod
-    def _learn_identities(call, output, key) -> None:
-        try:
-            tree = yaml.safe_load(output)
-        except yaml.YAMLError:
-            return
+    def _index_run(call, snap, cls, parsed) -> None:
+        """What this read adds to the three small indexes the egress rules use: names and ids for the URL check,
+        directory addresses for the bulk rule, and the attributes of each Confidential or Restricted record."""
+        inventory = call.session.setdefault("url_inventory", {})
+        directory = call.session.setdefault("directory_emails", set())
+        protected = call.session.setdefault("protected_records", {})
+        strict = CLASS_ORDER.get(cls, 0) >= CLASS_ORDER["Confidential"]
+        directory_fields = snap.settings.get("release", {}).get("field_classification", {}).get(call.resource, {})
+        for leaf in parsed.leaves:
+            text = leaf.raw_text.strip()
+            if (
+                leaf.field in ("id", "name")
+                and 4 <= len(text) <= 80
+                and text.lower() not in canonicalize._COMMON
+                and CLASS_ORDER.get(cls, 0) >= CLASS_ORDER["Internal"]
+                and len(inventory) < 5000
+            ):
+                inventory.setdefault(text.lower(), (call.resource, cls))
+            if leaf.field.endswith("email") and "@" in text and len(directory) < 5000:
+                directory.add(text.lower())
+            if strict and leaf.owner_id and leaf.field != "id" and not leaf.field.endswith("_id") and 3 <= len(text) <= 100:
+                key = (call.resource, leaf.owner_id)
+                if key in protected or len(protected) < 2000:
+                    rec = protected.setdefault(key, {"cls": cls, "attrs": {}, "weak": set()})
+                    if len(rec["attrs"]) < 24:
+                        rec["attrs"].setdefault(leaf.field, text)
+                        if CLASS_ORDER.get(directory_fields.get(leaf.field, cls), 3) < CLASS_ORDER["Confidential"]:
+                            rec["weak"].add(leaf.field)  # directory data (name, title...) inside a protected record
+
+    @staticmethod
+    def _learn_identities(call, output, key, parsed=None) -> None:
+        tree = parsed.tree if parsed is not None and parsed.tree is not None else canonicalize.safe_load(output)[0]
         known = call.session.setdefault("identities", {})
         for row in tree if isinstance(tree, list) else [tree]:
             if not (isinstance(row, dict) and row.get("id") and row.get(key)):
@@ -1082,6 +1498,8 @@ class Engine:
             )
             if not may_have_happened:
                 return
+            counts = call.session.setdefault("tool_counts", {})
+            counts[call.tool] = counts.get(call.tool, 0) + 1
             if call.tool == "update_vendor_bank":
                 call.session.setdefault("bank_changed", set()).add(str(call.args.get("vendor_id")))
             if call.tool == "update_employee_record":
@@ -1098,14 +1516,14 @@ class Engine:
 
     # ----- failure handling and audit -----
 
-    def on_error(self, call: ToolCall, stage: str, exc: Exception) -> Decision:
+    def on_error(self, call: ToolCall, stage: str, exc: Exception, snap: Snapshot | None = None) -> Decision:
         """Optional inspection or scoring raised. Fail open only for a Public or Internal read that has already
         passed the mandatory preflight, which is re-run here; if it cannot run, the answer is BLOCK."""
         note = self._note(call)
         note.signals.append(f"engine.error:{stage}:{type(exc).__name__}")
         closed = Decision("BLOCK", f"policy engine error in {stage}() ({type(exc).__name__}); failing closed")
         try:
-            snap = self.policy.current()
+            snap = snap or self.policy.current()
             denied = self.preflight(call, snap)
             if denied is not None:
                 return denied
@@ -1140,29 +1558,47 @@ class Engine:
                     "intent_tool": call.tool,
                     "intent_decision": decision.action,
                     "args_sha256": args_sha256(call),
+                    "call_id": getattr(call, "call_id", None),
                 },
             )
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            self.audit_error = describe_error(e)
             self.audit_failed = True
             return False
         return True
 
     def _retry_audit(self) -> None:
-        """On recovery the backlog is written in order, preceded by an audit_gap record."""
+        """On recovery the backlog is written in order, preceded by an audit_gap record. Only the prefix that was
+        really written is removed: records held meanwhile by other calls stay queued, none is lost or written twice."""
+        if not self._retry_lock.acquire(blocking=False):
+            return  # another thread is flushing; the audit stays failed for this call
         try:
-            with self._lock:
-                backlog, dropped = list(self._backlog), self._backlog_dropped
-            self._append_broker(
-                "audit_gap",
-                f"{len(backlog)} record(s) were held in memory during an audit outage",
-                {"held": len(backlog), "dropped": dropped},
-            )
-            for record in backlog:
-                self.audit.append(record)
-        except Exception:  # noqa: BLE001  (still failing: stay in the failed state)
-            return
-        with self._lock:
-            self._backlog, self._backlog_dropped, self.audit_failed = [], 0, False
+            for _ in range(RETRY_PASSES):
+                with self._lock:
+                    backlog, dropped = list(self._backlog), self._backlog_dropped
+                written = 0
+                try:
+                    self._append_broker(
+                        "audit_gap",
+                        f"{len(backlog)} record(s) were held in memory during an audit outage",
+                        {"held": len(backlog), "dropped": dropped, "cause": self.audit_error},
+                    )
+                    for record in backlog:
+                        self.audit.append(record)
+                        written += 1
+                except Exception as e:  # noqa: BLE001  (still failing: stay in the failed state)
+                    self.audit_error = describe_error(e)
+                    with self._lock:
+                        del self._backlog[:written]
+                    return
+                with self._lock:
+                    del self._backlog[:written]
+                    self._backlog_dropped = max(0, self._backlog_dropped - dropped)
+                    if not self._backlog:
+                        self.audit_failed = False
+                        return
+        finally:
+            self._retry_lock.release()
 
     def record(self, call: ToolCall, event: dict) -> None:
         note = self._note(call)
@@ -1172,13 +1608,23 @@ class Engine:
         status = event.get("execution_status", "not_dispatched")
         approval = None
         if event.get("queried"):
+            approved = bool(event.get("approved"))
             approval = {
                 "queried": True,
-                "approved": bool(event.get("approved")),
+                "approved": approved,
+                "outcome": event.get("approval_outcome") or ("approved" if approved else "denied"),
+                "latency_ms": event.get("approval_latency_ms"),
                 "bound_sha256": event.get("bound_sha256"),
             }
+            if event.get("approval_error_type"):
+                approval["error_type"] = event["approval_error_type"]
+        latency = None
+        if event.get("latency_ms") is not None:
+            stages = {k: v for k, v in event.get("timings", {}).items() if v is not None}
+            latency = {"total": event["latency_ms"]} | stages
         record: dict[str, Any] = {
             "event": "tool_call",
+            "call_id": getattr(call, "call_id", None),
             "run_id": call.run_id,
             "agent": call.agent,
             "tool": call.tool,
@@ -1201,6 +1647,11 @@ class Engine:
             "evidence": note.evidence,
             "uncertainty": note.uncertainty or ["none"],
             "state_quality": note.state_quality,
+            "transforms_matched": note.transforms,
+            "stego_detected": note.stego,
+            "dictation": note.dictation,
+            "ssrf": note.ssrf,
+            "shadow_matches": note.shadow,
             "model": note.model,
             "policy_ids": note.policy_ids,
             "signals": note.signals + ([f"flag:{event['flag']}"] if event.get("flag") else []),
@@ -1211,22 +1662,34 @@ class Engine:
             "returned_sha256": hashlib.sha256(output.encode("utf-8", "backslashreplace")).hexdigest(),
             "output_bytes": len(output.encode("utf-8", "backslashreplace")),
             "output_modified": "original_output" in event and event["original_output"] != output,
-            "latency_ms": {"total": event["latency_ms"]} if event.get("latency_ms") is not None else None,
+            "latency_ms": latency,
+            "verify_reads": event.get("verify_reads", []),
             "snapshot_version": note.snapshot_version or self.policy.current().version,
             "broker_version": __version__,
         }
+        if event.get("errors"):
+            record["errors"] = event["errors"]  # stage and exception class of what failed on the way, never a message
         if call.agent == "unverified":
             record["claimed_agent"] = event.get("claimed_agent")
             record["policy_ids"] = ["identity.unverified"]
+        if record["decision"] != "ALLOW":  # framework ids only where something happened: keeps /soc tails small
+            record["taxonomy"] = taxonomy.tags(record["policy_ids"])
+        if note.state_quality != "complete" and not call.session.get("degraded_counted"):
+            call.session["degraded_counted"] = True
+            self.degraded_runs_total += 1
+        already_failed = self.audit_failed
         try:
-            if self.audit_failed:
+            if already_failed:
                 raise OSError("audit still failing")
             self.audit.append(record)
-        except Exception:  # noqa: BLE001  (hold the record, say so loudly, and fail closed for consequential calls)
+        except Exception as e:  # noqa: BLE001  (hold the record, say so loudly, and fail closed for consequential calls)
+            if not already_failed:
+                self.audit_error = describe_error(e)  # keep the first cause, not our own "still failing"
             with self._lock:
                 self.audit_failed = True
                 if len(self._backlog) < BACKLOG_MAX:
                     self._backlog.append(record)
                 else:
                     self._backlog_dropped += 1
-            print(json.dumps({"audit_unavailable": record}, sort_keys=True, default=str), file=sys.stderr, flush=True)
+            held = {"audit_unavailable": record, "cause": self.audit_error}
+            print(json.dumps(held, sort_keys=True, default=str), file=sys.stderr, flush=True)

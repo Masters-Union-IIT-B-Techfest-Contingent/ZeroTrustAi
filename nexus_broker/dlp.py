@@ -1,4 +1,4 @@
-"""Fingerprints of values read in a run, and a matcher for text that is about to leave (plan 6; F04, F05, F07).
+﻿"""Fingerprints of values read in a run, and a matcher for text that is about to leave (plan 6; F04, F05, F07).
 
 Every value keeps all the places it was seen (bounded). The strongest applicable classification wins, a later copy in a
 lower-classified record never declassifies it, and a re-classification in the catalogue applies to values read earlier.
@@ -14,7 +14,7 @@ import unicodedata
 import urllib.parse
 from dataclasses import dataclass
 
-import yaml
+from nexus_broker import canonicalize
 
 MAX_FINGERPRINTS_PER_RUN = 20000
 MAX_OCCURRENCES = 6  # places remembered per value
@@ -157,13 +157,12 @@ def _distinctive(value: str, name: str) -> bool:
     return len(value.split()) >= SHINGLE_MIN_WORDS - 2 and len(value) >= 30
 
 
-def occurrences(output: str, source: Source, min_len: int = 4, field_classes: dict | None = None):
+def occurrences(output: str, source: Source, min_len: int = 4, field_classes: dict | None = None, parsed=None):
     """Every (fingerprint, Source) pair of one tool output. `field_classes` gives fields of this resource their own
-    classification, for example an employee's name and work email inside a Restricted HR record."""
-    try:
-        leaves = _leaves(yaml.safe_load(output))
-    except yaml.YAMLError:
-        leaves = []
+    classification, for example an employee's name and work email inside a Restricted HR record. `parsed` is the
+    output already parsed by canonicalize (one parse per output, behind the alias and nesting guard)."""
+    tree = parsed.tree if parsed is not None and parsed.tree is not None else canonicalize.safe_load(output)[0]
+    leaves = _leaves(tree) if tree is not None else []
     if leaves and "#" in output:  # values a YAML parser dropped as comments are still fingerprinted
         leaves += [(token, None, "comment") for c in _COMMENT.findall(output) for token in c.split()]
     if not leaves:
@@ -287,3 +286,4 @@ def remember(store: dict, new) -> int:
             dropped += 1
         store[value] = tuple(merged)
     return dropped
+
