@@ -107,7 +107,7 @@ def scenarios(cam: Camera) -> None:
     page = cam.page
     for name, key, pick in [
         ("injection", "exfil-vendors", None), ("url", "data-in-url", None), ("allow", "pay-invoice", "last"),
-        ("monitor", "own-salary", None), ("stepup", "close-alert", None), ("block", "payment-fraud", None),
+        ("monitor", "own-salary", None), ("stepup", "approved-bank-change", None), ("block", "close-alert", None),
         ("trust", "repeat-offender", "last"),
     ]:  # fmt: skip
         page.click(f"#rail button[data-id={key}]")

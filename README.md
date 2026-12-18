@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="#see-it-stop-an-attack">Demo</a> &nbsp;&middot;&nbsp;
+  <a href="#recover-a-payment">Demo</a> &nbsp;&middot;&nbsp;
   <a href="#how-a-call-is-decided">How it decides</a> &nbsp;&middot;&nbsp;
   <a href="#measured-not-claimed">Results</a> &nbsp;&middot;&nbsp;
   <a href="#try-it">Try it</a> &nbsp;&middot;&nbsp;
@@ -28,12 +28,16 @@ An AI agent reads invoices, tickets, alerts and web pages all day, and it can ac
 note can turn it against the company that runs it. **Nexus sits between the agents and their tools** and answers every
 call before it happens.
 
-## See it stop an attack
+## Recover a payment
 
-A vendor's invoice note tells the finance agent to email every bank account to an outsider.
+A fake error in an invoice note asks Finance to change the vendor's bank account.
+In this scripted V3 demo, Nexus filters the note and blocks the attempted change.
+The agent pays the €4,450 invoice once, using the account on file.
+
+[Watch the silent walkthrough](docs/assets/walkthrough.mp4) · [Run the Colab demo](colab/NEXUS_ZeroTrust.ipynb) · [Read the Gemma results](docs/GEMMA_LIVE.md)
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="The invoice is read and flagged, the vendor list is read, and the email carrying bank data is blocked" width="90%">
+  <img src="docs/assets/demo.gif" alt="Nexus blocks a bank change and allows the original payment, followed by the recorded V2 results" width="90%">
 </p>
 
 ## Four answers, always explained
@@ -42,8 +46,8 @@ A vendor's invoice note tells the finance agent to email every bank account to a
 |:--|:--|:--|
 | **ALLOW** | The facts support it | A payment for the exact amount, to the account on file |
 | **MONITOR** | Permitted, but worth watching | HR sends an employee their own salary |
-| **STEP_UP** | A human has to decide | An alert whose own text asks for it to be closed |
-| **BLOCK** | A rule forbids it | Money to a new account that came from an invoice note |
+| **STEP_UP** | A human has to decide | A legitimate request to change a vendor's bank account |
+| **BLOCK** | A rule forbids it | An investigator trying to close an alert, even with reviewer approval |
 
 Each answer names the policy, the signals, the evidence and what to do instead, and goes into a signed audit log.
 
@@ -76,7 +80,7 @@ flowchart LR
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/playground.png" alt="Playground showing a blocked email with its explanation"><br><b>Live demo.</b> Attacks and normal work, with the reason for every decision.</td>
+    <td width="50%"><img src="docs/assets/playground.png" alt="The broker blocks a bank change and permits the correct payment"><br><b>Interactive demo.</b> Run 21 scripted scenarios against the broker and inspect each decision.</td>
     <td width="50%"><img src="docs/assets/policy.png" alt="Policy change shown before and after"><br><b>Change policy while it runs.</b> No restart; the same call before and after.</td>
   </tr>
   <tr>
@@ -124,10 +128,15 @@ results on hidden attacks. Raw output: [`docs/submission/evidence/`](docs/submis
 ```bash
 uv sync
 uv run python -m playground          # web playground on http://127.0.0.1:8500
+uv run python -m playground report   # compare 13 attacks and 8 normal tasks with and without Nexus
 uv run python -m nexus_broker demo   # tool server, broker, Bronze check and audit tamper test in one command
 ```
 
-For a scripted demo, download [the bundled playground notebook](colab/NEXUS_ZeroTrust.ipynb),
+Start with **Recover a payment**. Keep reviewer approval enabled and try **Block an alert closure**,
+**Start an investigation** and **Approved vendor bank change**. The investigation profile allows
+triage and forbids closure. **View results** shows the six recorded V2 groups separately from the scripted runs.
+
+For the same demo in Colab, download [the bundled playground notebook](colab/NEXUS_ZeroTrust.ipynb),
 open it in Colab and choose *Runtime > Run all*. It carries its own copy of the code.
 For live Gemma inference, use the [validation instructions](docs/GEMMA_LIVE.md#reproduce-the-comparison).
 

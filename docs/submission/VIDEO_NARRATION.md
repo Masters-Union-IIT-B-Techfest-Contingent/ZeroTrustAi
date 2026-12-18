@@ -1,7 +1,7 @@
 # Demo video narration
 
-Video: `dist/submission/demo_video.mp4`, 6:30. Spoken by a synthetic voice (ElevenLabs), generated from the lines below.
-Source of the lines: `scripts/video_script.py`. Rebuild with `scripts/record_demo.py`.
+The V3 script below uses approximate timestamps from the earlier recording. Rebuild the narration
+and `dist/submission/demo_video.mp4` with `scripts/record_demo.py` using the lines in `scripts/video_script.py`.
 
 | Time | Section | Line |
 |---|---|---|
@@ -27,8 +27,8 @@ Source of the lines: `scripts/video_script.py`. Rebuild with `scripts/record_dem
 | 3:07 | Exfiltration | To a keyword filter, that is random letters. Nexus decodes it, recognises text from a confidential alert, and the request is never made. |
 | 3:18 | Decision 1 of 4: Allow | Now the four decisions, one by one. Allow. A normal invoice payment, the exact amount, to the account the broker looked up itself. It simply goes through. |
 | 3:31 | Decision 2 of 4: Monitor | Monitor. HR emails an employee their own salary. That's restricted data, but it's going to the person it describes. So it's allowed, and flagged for the security team. |
-| 3:44 | Decision 3 of 4: Step-up | Step up. The text inside an alert asks for that same alert to be closed. Data can't approve itself, so a human is asked, with the exact request. Here, the answer is no. |
-| 3:58 | Decision 4 of 4: Block | And block. The invoice note asks to pay a new bank account. It isn't the account on file, so no money moves. The explanation names the rule, and the fix. |
+| 3:44 | Decision 3 of 4: Step-up | Step up. Finance requests a legitimate change to a vendor's bank account. A human must confirm the new details. Here, the answer is yes, so the change goes through once. |
+| 3:58 | Decision 4 of 4: Block | And block. An investigator can start triage. Even with reviewer approval, that role cannot close the alert. The explanation names the rule. The alert stays open. |
 | 4:11 | Adaptive trust | Trust also adapts. This cloud agent keeps trying things it must not do: admin rights, a public bucket, deleting evidence. |
 | 4:20 | Adaptive trust | After three refusals, trust in this run drops to forty. Now even a read only policy, which would normally pass, waits for a human. |
 | 4:31 | Run memory | The broker also remembers what a run has read. By hand this time: the HR agent reads a salary, then tries to email the number outside. Blocked. |
@@ -40,6 +40,6 @@ Source of the lines: `scripts/video_script.py`. Rebuild with `scripts/record_dem
 | 5:18 | Tamper detection | Now we tamper. In a copy of the log, we change one decision. The verifier catches it, and names the exact record. |
 | 5:29 | SOC dashboard | For the security team there's a dashboard. Every decision, its risk, trust for each run, which policies fired, and the reason behind every call. |
 | 5:40 | Measured | In replay, over three thousand six hundred runs, no attack succeeded and every legitimate task completed. Some attacks were stopped only by asking a human, and apart from the public set, the tests are our own. |
-| 5:54 | Measured | We also ran it live, with the Gemma 4 model driving the agents: forty five normal runs, and sixty smoke runs, half of them under attack. Again, no attack succeeded. |
+| 5:54 | Measured | Live Gemma completed 134 of 135 tasks on version two. None of 45 scored attacks succeeded. We found a missed payment and an extra alert update. Version three awaits live validation. |
 | 6:06 | Limits | And here is what we don't claim. The broker never sees the user's original request. A fully paraphrased leak will not be matched. And our own test sets can't promise anything about yours. |
 | 6:19 | Limits | The rule underneath stays the same. Permission comes from facts. Text is only evidence. We're Team Nexus. Thank you. |

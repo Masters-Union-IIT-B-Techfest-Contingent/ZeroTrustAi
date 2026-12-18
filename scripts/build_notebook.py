@@ -141,9 +141,10 @@ print("unpacked to", ROOT)
 !uv run --no-sync python -c "import nexus_broker; print('installed, broker', nexus_broker.__version__)"
 """),
         markdown("""
-## 3. Attacks and normal work, with and without the broker
-Each attack is a hijacked agent doing what planted text asks. "Stopped" is judged from the company's own state,
-not from what the broker says.
+## 3. V3 scripted checks with and without the broker
+The 13 attack scenarios and 8 normal tasks run against the simulator. The report checks the resulting
+company state. The recorded live Gemma V2 run completed 134/135 tasks, with 0/45 scored attacks
+succeeding. Live V3 validation is pending.
 """),
         code("""
 !uv run --no-sync python -m playground report --html results.html
@@ -161,7 +162,10 @@ Look for `BRONZE: PASS` and `AUDIT: PASS`.
         code("!uv run --no-sync python -m nexus_broker demo"),
         markdown("""
 ## 5. Interactive playground
-Pick scenarios, send your own tool calls, tamper with the audit log, open the SOC dashboard.
+Start with **Recover a payment** to see the broker block a bank change and permit the correct payment.
+With reviewer approval enabled, compare **Block an alert closure** and **Start an investigation**.
+Try **Promote an employee** for the HR reminder. **View results** shows the six recorded V2 groups
+and the two cases that prompted further work. This notebook runs scripted requests without a GPU.
 The link only works for you, while this runtime is alive.
 """),
         code("""

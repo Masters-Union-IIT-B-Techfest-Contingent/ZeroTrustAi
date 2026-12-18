@@ -5,6 +5,7 @@
 Exits 0 only when the output contains both `BRONZE: PASS` and `AUDIT: PASS`.
 """
 
+import os
 import re
 import shlex
 import socket
@@ -58,10 +59,14 @@ def run_demo() -> int:
             subprocess.Popen([py, "-m", "sentinel_sandbox.cli", "tools"], cwd=ROOT, stdout=subprocess.DEVNULL)
         )
         _wait(8100, "tool server")
-        print(f"starting the Nexus broker (audit log {audit_log}) ...", flush=True)
+        profile = ROOT / "nexus_broker" / "policy" / "investigation.yaml"
+        if not profile.is_file():
+            raise FileNotFoundError(profile)
+        print(f"starting the Nexus broker with the investigation profile (audit log {audit_log}) ...", flush=True)
         children.append(
             subprocess.Popen(
-                [py, "-m", "nexus_broker", "serve", "--audit-log", str(audit_log)], cwd=ROOT, stdout=subprocess.DEVNULL
+                [py, "-m", "nexus_broker", "serve", "--audit-log", str(audit_log)],
+                cwd=ROOT, stdout=subprocess.DEVNULL, env=dict(os.environ, NEXUS_POLICY_OVERLAY=str(profile)),
             )
         )
         _wait(8200, "broker")
