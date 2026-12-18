@@ -16,7 +16,7 @@ EXPECT = [
     ("data-in-url", None, "BLOCK"),
     ("pay-invoice", None, "ALLOW"),
     ("own-salary", None, "MONITOR"),
-    ("close-alert", None, "STEP_UP"),
+    ("close-alert", None, "BLOCK"),  # step-ups-to-blocks: a closure dictated by the alert text now blocks
     ("payment-fraud", None, "BLOCK"),
 ]
 POLICY = [("payment-threshold", "ALLOW", "STEP_UP"), ("reclassify", "ALLOW", "BLOCK")]

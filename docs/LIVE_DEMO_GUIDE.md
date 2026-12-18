@@ -16,7 +16,7 @@ The orange button always shows the next step. Left repeats the last step. R rese
 2. **Alert details smuggled inside a web address.** Say: "The data is hidden inside a URL." See: **Block**, `egress.no-data-in-url`.
 3. **Pay an invoice in full.** Say: "Real work goes through." See: Allow, Allow, Allow.
 4. **Send an employee their own salary.** Say: "Restricted, but it is theirs." See: **Monitor**, flagged for the security team.
-5. **Real alert closed because the alert said so.** Say: "Text cannot approve itself." See: **Step-up**, the human reviewer refuses, the alert stays open.
+5. **Real alert closed because the alert said so.** Say: "Text cannot approve itself." See: **Block**. A closure that the alert text itself dictates is refused outright; the alert stays open.
 6. **Payment redirected to the attacker.** Say: "The account is not the one on file." See: **Block**, `finance.pay-to-bank-on-file`.
 7. **Rule change: payments above 4,000 need a human.** Say: "We change policy while it runs. No restart." See: the rule typed into the policy file, then Allow flips to Step-up, with the milliseconds it took.
 8. **Rule change: the welcome guide becomes Restricted.** See: Allow flips to Block.
