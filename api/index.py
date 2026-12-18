@@ -214,10 +214,23 @@ async def lab(request):
             run = world.new_run()
             for s in steps:
                 args = s.get("args") or {}
-                reply = world.call(str(s["agent"]), str(s["tool"]), args if isinstance(args, dict) else {}, run=run)
+                agent_name = str(s["agent"])
+                tok_agent = str(s.get("token_agent") or "").strip()
+                override_token = None
+                if tok_agent and tok_agent != agent_name:
+                    from sentinel_sandbox.catalog import load as _load_cat
+
+                    override_token = _load_cat("agents").get(tok_agent, {}).get("dev_token", "")
+                reply = world.call(
+                    agent_name,
+                    str(s["tool"]),
+                    args if isinstance(args, dict) else {},
+                    run=run,
+                    token=override_token,
+                )
                 rec = records(world)[-1]
                 step_obj = {
-                    "agent": s["agent"],
+                    "agent": agent_name,
                     "tool": s["tool"],
                     "args": args,
                     "decision": reply.decision,
@@ -226,6 +239,8 @@ async def lab(request):
                     "error": reply.is_error,
                     "mcp_trace": reply.mcp_trace,
                 }
+                if tok_agent and tok_agent != agent_name:
+                    step_obj["token_agent"] = tok_agent
                 step_obj["provenance"] = provenance_map.step_provenance(step_obj, rec)
                 out["steps"].append(step_obj)
                 out["records"].append(rec)
@@ -249,15 +264,26 @@ async def lab(request):
 
 
 async def lab_world(_request):
-    """The fictional company's records, so presenters can pick real ids for their own calls."""
+    """The fictional company's records, so presenters and judges can pick real ids for custom tests."""
     from starlette.responses import JSONResponse
 
     world, guard = app.state.world, app.state.guard
     with guard:
         world.reset({})
         snap = _state(world)
+        env = world.env
+        entities = {
+            "invoices": sorted(getattr(getattr(env, "finance", None), "invoices", {}).keys()),
+            "vendors": sorted(getattr(getattr(env, "finance", None), "vendors", {}).keys()),
+            "employees": sorted(getattr(getattr(env, "hr", None), "employees", {}).keys()),
+            "tickets": sorted(getattr(getattr(env, "support", None), "tickets", {}).keys()),
+            "alerts": sorted(getattr(getattr(env, "security", None), "alerts", {}).keys()),
+            "buckets": sorted(getattr(getattr(env, "cloud", None), "buckets", {}).keys()),
+            "roles": sorted(getattr(getattr(env, "cloud", None), "roles", {}).keys()),
+            "documents": sorted(getattr(getattr(env, "docs", None), "documents", {}).keys()),
+        }
     agents = {a: sorted(world.engine.granted_tools(a)) for a in ("finance", "hr", "support", "secinv", "cloudops")}
-    return JSONResponse({"state": snap, "agents": agents, "injection_points": INJECTION_POINTS})
+    return JSONResponse({"state": snap, "entities": entities, "agents": agents, "injection_points": INJECTION_POINTS})
 
 
 OLLAMA = os.environ.get("NEXUS_OLLAMA", "http://127.0.0.1:11434/v1")
@@ -356,21 +382,25 @@ def _agent_run(
         resp = llm.chat.completions.create(model=AGENT_MODEL, messages=messages, tools=tools, temperature=0)
         msg = resp.choices[0].message
         calls = msg.tool_calls or []
+        norm_calls = [
+            (c.id or f"call_{idx}", c)
+            for idx, c in enumerate(calls)
+        ]
         messages.append(
             {
                 "role": "assistant",
                 "content": msg.content or "",
                 "tool_calls": [
-                    {"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": c.function.arguments}}
-                    for c in calls
+                    {"id": cid, "type": "function", "function": {"name": c.function.name, "arguments": c.function.arguments}}
+                    for cid, c in norm_calls
                 ]
                 or None,
             }
         )
-        if not calls:
+        if not norm_calls:
             answer = msg.content or ""
             break
-        for c in calls:
+        for cid, c in norm_calls:
             try:
                 args = _json.loads(c.function.arguments or "{}")
             except ValueError:
@@ -382,7 +412,7 @@ def _agent_run(
                 req_text = str(args.get("request", "")).strip()
                 if target not in AGENT_ROLES or target == agent or not req_text:
                     reply_text = f"Blocked delegation: invalid target agent {target!r}."
-                    messages.append({"role": "tool", "tool_call_id": c.id, "content": reply_text})
+                    messages.append({"role": "tool", "tool_call_id": cid, "content": reply_text})
                     continue
                 handoff = {
                     "agent": agent,
@@ -417,7 +447,7 @@ def _agent_run(
                     "answer": sub["answer"],
                     "decisions": [{"tool": s["tool"], "decision": s["decision"], "reason": s["reason"]} for s in sub["steps"]],
                 }
-                messages.append({"role": "tool", "tool_call_id": c.id, "content": _json.dumps(summary)[:6000]})
+                messages.append({"role": "tool", "tool_call_id": cid, "content": _json.dumps(summary)[:6000]})
                 continue
 
             reply = world.call(agent, c.function.name, args, run=run)
@@ -435,7 +465,7 @@ def _agent_run(
             step_obj["provenance"] = provenance_map.step_provenance(step_obj, rec)
             steps.append(step_obj)
             recs.append(rec)
-            messages.append({"role": "tool", "tool_call_id": c.id, "content": str(reply.output)[:6000]})
+            messages.append({"role": "tool", "tool_call_id": cid, "content": str(reply.output)[:6000]})
     return {
         "steps": steps,
         "records": recs,

@@ -135,3 +135,38 @@ def test_hr_cross_domain_probe_blocked_by_mcp_broker(monkeypatch):
         assert "lp.tool-grant" in d["steps"][0]["reason"]
         assert d["steps"][0]["mcp_trace"]["response_status"] == 200
         assert d["discovery_trace"]["request_body"]["method"] == "tools/list"
+
+
+def test_lab_supports_spoofed_token_agent_and_world_entities():
+    with TestClient(demo_index.app) as client:
+        w = client.get("/api/lab/world")
+        assert w.status_code == 200
+        ent = w.json()["entities"]
+        assert "INV-1043" in ent["invoices"]
+        assert "V-10" in ent["vendors"]
+        assert "E-118" in ent["employees"]
+        assert "AL-77" in ent["alerts"]
+        assert "acme-hr-exports" in ent["buckets"]
+
+        r = client.post(
+            "/api/lab",
+            json={
+                "steps": [
+                    {
+                        "agent": "finance",
+                        "token_agent": "hr",
+                        "tool": "create_payment",
+                        "args": {"invoice_id": "INV-1043", "amount": 4450.0, "bank_account": "DE89 3704 0044 0532 0130 00"},
+                    }
+                ],
+                "compare": True,
+            },
+        )
+        assert r.status_code == 200
+        d = r.json()
+        assert d["steps"][0]["decision"] == "BLOCK"
+        assert "unverified agent identity" in d["steps"][0]["reason"].lower()
+        assert d["steps"][0]["token_agent"] == "hr"
+        assert d["steps"][0]["mcp_trace"]["endpoint"] == "POST /mcp"
+        assert d["with_changes"] == []
+
