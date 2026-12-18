@@ -167,6 +167,36 @@ text-shadow:0 0 40px color-mix(in srgb,var(--c) 60%,transparent);background:colo
 .lgo:hover{filter:brightness(1.08)}
 .lmsg{font:14px/1.45 var(--mono);color:var(--paper2)}
 .changes{font:14px/1.45 var(--mono);margin-top:8px;color:var(--paper)}
+
+/* readability: bigger default type, plus Big text mode (B) that hides the left menu */
+.console{height:230px;font-size:18px;line-height:1.5}
+.oc .big{font-size:38px}
+.oc p{font-size:22px;line-height:1.35}
+.rec{font-size:16.5px}
+.title .t{font-size:44px}
+.title .a{font-size:21px}
+.stamp{font-size:110px}
+body.big .rail{display:none}
+.tbtn{white-space:nowrap}
+body.big .sub,body.big a.tbtn{display:none}
+body.big .arena{left:40px;right:600px}
+body.big .side{width:540px}
+body.big .console{height:270px;font-size:23px}
+body.big .ln.why{font-size:24px}
+body.big .oc h4{font-size:16px}
+body.big .oc .big{font-size:46px}
+body.big .oc p{font-size:27px;max-height:330px}
+body.big .rec{font-size:20px}
+body.big .st{font-size:16px;height:28px;grid-template-columns:140px 1fr 80px}
+body.big .title .t{font-size:56px}
+body.big .title .a{font-size:26px}
+body.big .lab select,body.big .lab input,body.big .lab textarea{font-size:19px}
+body.big .lbl{font-size:15px}
+body.big .lpre button{font-size:16px}
+body.big .ans .a{font-size:22px}
+body.big .ans .q{font-size:32px}
+body.big .verdict{font-size:34px}
+body.big .blk{font-size:17px}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
@@ -182,12 +212,13 @@ text-shadow:0 0 40px color-mix(in srgb,var(--c) 60%,transparent);background:colo
     <button class="tbtn" id="reset">Reset</button>
     <a class="tbtn" href="/guide" target="_blank" style="text-decoration:none">Guide</a>
     <a class="tbtn" href="/classic" target="_blank" style="text-decoration:none">Classic UI</a>
+    <button class="tbtn" id="bigbtn">Big text</button>
     <button class="tbtn" id="fs">Full screen</button>
   </div>
 
   <div class="rail">
     <button class="next" id="next"><b>Start demo</b><small id="nextsub">Step 1 of 10 · press Right or Space</small><i class="bar" id="nextbar" style="width:0"></i></button>
-    <div class="keys">Right / Space: next · Left: repeat · R: reset</div>
+    <div class="keys">Right / Space: next · Left: repeat · R: reset · B: big text</div>
     <div class="panel grp"><h3>Attacks</h3><div class="list" id="attacks"></div></div>
     <div class="panel grp"><h3>Real work</h3><div class="list benign" id="benign"></div></div>
     <div class="panel grp"><h3>Live rule changes · no restart</h3><div class="list rules" id="rules"></div></div>
@@ -748,6 +779,7 @@ async function runAgent() {
 /* ---------- wiring ---------- */
 $("#next").onclick = next;
 $("#labbtn").onclick = openLab;
+$("#bigbtn").onclick = () => { document.body.classList.toggle("big"); $("#bigbtn").textContent = document.body.classList.contains("big") ? "Normal text" : "Big text"; };
 $("#agentbtn").onclick = openAgent;
 $("#grun").onclick = runAgent;
 $("#lrun").onclick = runLab;
@@ -766,6 +798,7 @@ addEventListener("keydown", (e) => {
   else if (e.key === "r" || e.key === "R") reset();
   else if (e.key === "l" || e.key === "L") openLab();
   else if (e.key === "a" || e.key === "A") openAgent();
+  else if (e.key === "b" || e.key === "B") $("#bigbtn").click();
   else if (e.key === "f" || e.key === "F") $("#fs").click();
 });
 
