@@ -17,7 +17,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-INCLUDE = ("src/", "nexus_broker/", "playground/", "tests/", "redteam/", "scripts/", "docs/audit-contract.md",
+INCLUDE = ("src/", "nexus_broker/", "playground/", "tests/", "redteam/", "holdout/", "scripts/", "docs/audit-contract.md",
            "docs/broker-contract.md")  # fmt: skip
 FILES = ("pyproject.toml", "uv.lock", "README.md", "LICENSE", "NOTICE", ".python-version", "Dockerfile.broker",
          ".dockerignore")  # fmt: skip
@@ -114,7 +114,12 @@ The first run takes a minute or two to install packages.
         code(
             f"""
 #@title Source bundle (double-click to see the code cell)
-import base64, hashlib, io, os, zipfile
+import base64
+import hashlib
+import io
+import os
+import zipfile
+
 BUNDLE = (
 {chunks}
 )
@@ -140,8 +145,11 @@ not from what the broker says.
 """),
         code("""
 !uv run --no-sync python -m playground report --html results.html
+from pathlib import Path
+
 from IPython.display import HTML, display
-display(HTML(open("results.html", encoding="utf-8").read()))
+
+display(HTML(Path("results.html").read_text(encoding="utf-8")))
 """),
         markdown("""
 ## 4. The organiser's own checks
@@ -155,9 +163,14 @@ Pick scenarios, send your own tool calls, tamper with the audit log, open the SO
 The link only works for you, while this runtime is alive.
 """),
         code("""
-import subprocess, time, urllib.request
-if "server" in globals() and server.poll() is None:
-    server.terminate(); server.wait()
+import subprocess
+import time
+import urllib.request
+
+previous = globals().get("server")
+if previous is not None and previous.poll() is None:
+    previous.terminate()
+    previous.wait()
 server = subprocess.Popen(["uv", "run", "--no-sync", "python", "-m", "playground", "--no-browser", "--port", "8500"])
 for _ in range(120):
     try:

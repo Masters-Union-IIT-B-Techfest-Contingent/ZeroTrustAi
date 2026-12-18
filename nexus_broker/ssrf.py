@@ -94,6 +94,8 @@ def check(url) -> Finding | None:
         return Finding("internal_name", scheme, host, port)
     ip = _numeric_host(host)
     if ip is None:
+        if "." not in host and ":" not in host:
+            return Finding("single_label_host", scheme, host, port)
         return None
     if ip == AWS_V6_IMDS or (ip.version == 4 and str(ip) == "169.254.169.254"):
         category = "link_local_metadata"

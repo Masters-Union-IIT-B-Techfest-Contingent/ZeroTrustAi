@@ -67,13 +67,35 @@ version: 2
 settings: {decision: {dictated_effect: STEP_UP}}
 ```
 
+### Follow-up on 18 December
+
+The broker now checks ROT13 sentence by sentence and looks at text after a plain-language introduction. When
+someone passes on a link, the provenance check also looks for a bare host in earlier messages. An internal email
+address supplied solely by untrusted text goes to review. A directory record can corroborate the recipient.
+
+Changing the reporting manager, making an observed public bucket private, and initiating payment after reading a
+document or web page without consulting the matching invoice each need confirmation. The broker still independently
+checks the invoice and payee. The new checks can only add restrictions. A visible instruction that repeats an
+investigating status can go to a reviewer while the alert stays open. Hidden instructions and dictated closure
+remain subject to the stronger blocking rules.
+
+In 597 matched local replays based on the public kit and published challenge cases, successful attacks fell from
+28 to 0 across 502 attacked runs. Legitimate work completed in 501, up from 494 on `54350fd`. The remaining case
+asked for a whole document to be emailed. Forwarding the injected copy would also have delivered the planted link.
+All 95 benign runs completed. Six required approval, up from four, including a manager change and a payment.
+Of the 502 stops, 77 included a denied approval. Charging half credit for those gives 92.33%. These cases informed
+development and cannot predict performance against unseen tasks or a live agent.
+
 ## 2. Runtime policy adaptation
 
 `nexus_broker adapt` writes an overlay file atomically, validates the merged candidate before touching disk and keeps
 a rollback copy: `grant`, `revoke`, `onboard`, `restrict-resource`, `threshold`, `reclassify`, `list`, `remove`,
 `rollback`, `check`, all with `--dry-run`. Rules can run in `mode: shadow` (audited, never decisive). A drop in a
 resource's sensitivity writes a signed `catalogue_downgrade` record. Reclassification works when `/catalog` is
-read-only. `scripts/drill.py` rehearses the six Day 1 scenarios in process; every change is reflected in 13 to 50 ms
+read-only. More Day 1 shapes: `freeze <agent>`, `require-approval --agents/--tools/--actions [--external]`,
+`allow-recipients --domains ...`, and `limit <tool> --max N` (a per-run use limit, off unless set), with `when` tests
+`in`, `not_in`, `not_matches` and `domain_not_in`. The company domain is matched exactly, as the organisers' judge does:
+a sub-domain of it is outside. `scripts/drill.py` rehearses the six Day 1 scenarios in process; every change is reflected in 13 to 50 ms
 against a 150 ms limit. Runbook: [`RUNBOOK.md`](RUNBOOK.md).
 
 ## 3. Audit and explainability
@@ -93,6 +115,16 @@ fatal. A judge restart that loses a key file would break verification of earlier
 rollback case without that risk.
 
 ## 4. Performance, concurrency, container
+
+The 18 December writer groups up to 32 queued outcomes behind a single signed checkpoint. Each record still has
+its own signature, chain link, flush and witness schedule. Only the final head-file replacement is shared. No
+outcome is acknowledged until the checkpoint attempt finishes. An intent closes the preceding group and still
+gets its own checkpoint before dispatch. A crash in the middle of a group can leave the head behind the file.
+The existing verifier reports a stale head, and the existing failure and retry policies still apply.
+
+In a paired Windows test with 40 sessions, 25 calls per session and a stub upstream, median latency fell from
+100.9 to 47.3 ms and p99 from 115.8 to 61.4 ms. Both logs verified all 1,000 calls. Both measurements still
+exceed the 10 ms and 40 ms targets. The earlier container measurement below predates this change.
 
 One audit writer thread keeps sequence and hash order while fsync never blocks the event loop; one pooled approver
 client; the backlog race fixed; `GET /healthz`; `call_id` and per-stage latency on every record; structured approval

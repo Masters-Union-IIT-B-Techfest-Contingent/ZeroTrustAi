@@ -40,7 +40,7 @@ def now_iso() -> str:
 
 
 class AuditLog:
-    """Writes records in order. Appends are serialised by one lock; the head file is replaced after every append."""
+    """Serialise appends and sign each record. Queued outcomes can share a signed head before acknowledgement."""
 
     def __init__(self, path: str | Path, token: str, key_path: str | Path | None = None):
         self.path = Path(path)
@@ -51,6 +51,7 @@ class AuditLog:
         self.public_key = public_hex(self._key)
         self.kid = key_id(self.public_key)
         self._lock = threading.Lock()
+        self._batch = threading.local()
         self._seq = 0
         self._prev = GENESIS_PREV
         self._last_sync = 0.0
@@ -107,8 +108,23 @@ class AuditLog:
             **extra,
         }
 
+    @contextlib.contextmanager
+    def outcome_batch(self):
+        """Coalesce only this writer's outcome checkpoints. Every line is still signed and flushed individually."""
+        self._batch.last = None
+        try:
+            yield
+        finally:
+            last = self._batch.last
+            del self._batch.last
+            if last is not None:
+                with self._lock:
+                    # A concurrent standalone writer may already have advanced the head.
+                    if last["seq"] == self._seq - 1:
+                        self._replace_head(last)
+
     def append(self, record: dict) -> dict:
-        """Add seq, ts, prev_hash, hash and sig, write the line and replace the head. Returns the stored record."""
+        """Add seq, ts, prev_hash, hash and sig, write the line and return the stored record."""
         with self._lock:
             body = dict(record)
             body.update(seq=self._seq, ts=now_iso(), prev_hash=self._prev, kid=self.kid)
@@ -127,7 +143,10 @@ class AuditLog:
             # The record is in the log: the chain has moved on whatever happens to the head file below.
             self._seq += 1
             self._prev = body["hash"]
-            self._replace_head(body)
+            if record.get("event") == "tool_call" and hasattr(self._batch, "last"):
+                self._batch.last = body
+            else:
+                self._replace_head(body)
             witness = self._witness_due(body)
         if witness:
             self._emit_witness(body["seq"], body["hash"], body["ts"])  # outside the audit lock, never raises

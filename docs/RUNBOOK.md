@@ -104,3 +104,16 @@ limit 150), and exits 1 if any step is slow or wrong:
 - A hand-edited overlay is fine (it is plain YAML), but `adapt` rewrites it without comments.
 - Overlay keys: `version`, `policy_version`, `rules`, `agents`, `resource_classifications`, `settings`. Anything else
   is rejected.
+
+## More requirement shapes
+
+| Requirement as spoken | Command |
+|:--|:--|
+| "Stop the finance agent now" | `nexus_broker adapt freeze finance --dry-run` |
+| "HR writes need a human" | `nexus_broker adapt require-approval --agents hr --actions write --dry-run` |
+| "Mail to outside recipients needs a human" | `nexus_broker adapt require-approval --tools send_email --external --dry-run` |
+| "Mail may only go to partner.example" | `nexus_broker adapt allow-recipients --domains partner.example --dry-run` |
+| "No run may send more than 3 emails" | `nexus_broker adapt limit send_email --max 3 --dry-run` |
+| Undo any of them | `nexus_broker adapt remove <rule id>` (for a limit: `remove budget:send_email`) or `adapt rollback` |
+
+A limit counts uses inside one run and is off unless an operator sets it. A sub-domain is not the listed domain.

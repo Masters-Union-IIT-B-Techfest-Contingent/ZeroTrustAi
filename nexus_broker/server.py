@@ -10,10 +10,11 @@ import asyncio
 import contextlib
 import hashlib
 import hmac
+import threading
 import time
 import uuid
-from collections.abc import AsyncIterator
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import AsyncIterator, Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 
 import httpx
@@ -136,6 +137,8 @@ class Pipeline:
         # One thread writes the audit log, so seq and hash order are the order calls were queued, while the event loop
         # never waits for an fsync or a head-file replace. pre_dispatch_intent is still awaited before dispatch.
         self.audit_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="nexus-audit")
+        self._queue_lock = threading.Lock()
+        self._pending: list[tuple[Callable[[], None], Future]] | None = None
         self._http: httpx.AsyncClient | None = None
         self._http_loop: asyncio.AbstractEventLoop | None = None
 
@@ -155,10 +158,50 @@ class Pipeline:
                 await client.aclose()
         await asyncio.get_running_loop().run_in_executor(None, self.audit_pool.shutdown, True)
 
-    async def audit(self, job, *, shield: bool = False):
-        """Run `job()` on the audit thread. `shield` keeps a record being written when the caller is cancelled."""
-        future = asyncio.get_running_loop().run_in_executor(self.audit_pool, job)
-        return await (asyncio.shield(future) if shield else future)
+    def queue_outcome(self, job) -> Future:
+        """Group outcomes already waiting behind the writer, without a timer or a delay for a lone call."""
+        done = Future()
+        done.set_running_or_notify_cancel()  # a disconnected caller cannot cancel an audit write
+        with self._queue_lock:
+            if self._pending is None or len(self._pending) >= 32:
+                batch = [(job, done)]
+                self.audit_pool.submit(self._write_outcomes, batch)
+                self._pending = batch
+            else:
+                self._pending.append((job, done))
+        return done
+
+    def _write_outcomes(self, batch):
+        with self._queue_lock:
+            if self._pending is batch:
+                self._pending = None
+        errors = {}
+        try:
+            log = self.engine.audit
+            checkpoint = getattr(log, "outcome_batch", contextlib.nullcontext)
+            group = checkpoint() if len(batch) > 1 else contextlib.nullcontext()
+            with group:
+                for job, done in batch:
+                    try:
+                        job()
+                    except Exception as exc:  # noqa: BLE001 - propagate each job's error through its own future
+                        errors[done] = exc
+        except Exception as exc:  # noqa: BLE001 - a checkpoint error must reach every waiting caller
+            for _, done in batch:
+                errors.setdefault(done, exc)
+        # The last hash commits to the full group. No caller gets its reply before the checkpoint attempt.
+        for _, done in batch:
+            if done in errors:
+                done.set_exception(errors[done])
+            else:
+                done.set_result(None)
+
+    async def audit_intent(self, job):
+        """An intent seals the preceding batch and gets its own checkpoint before dispatch."""
+        with self._queue_lock:
+            self._pending = None
+            future = self.audit_pool.submit(job)
+        return await asyncio.wrap_future(future)
 
     async def _http_approve(self, payload: dict, timeout: float) -> Approval:
         if self.approver_url is None:
@@ -265,7 +308,7 @@ class _Run:
     async def finish(self, decision: Decision, status: str, output: str, is_error: bool, **extra) -> CallToolResult:
         event = self._event(decision, status, output, is_error, **extra)
         self.finishing = True
-        await self.p.audit(self._record_job(event), shield=True)
+        await asyncio.shield(asyncio.wrap_future(self.p.queue_outcome(self._record_job(event))))
         self.recorded = _result(output, decision, is_error)
         return self.recorded
 
@@ -287,7 +330,7 @@ class _Run:
                 self.engine.after_dispatch(self.call, "dispatched_unknown")
             self.finishing = True
             event = self._event(self.decision, status, "request cancelled", True)
-            self.p.audit_pool.submit(self._record_job(event))
+            self.p.queue_outcome(self._record_job(event))
 
     async def failed(self, error: Exception) -> CallToolResult:
         if self.recorded is not None:
@@ -408,7 +451,7 @@ class _Run:
             finally:
                 self._stage("audit", began)
 
-        return await self.p.audit(job)
+        return await self.p.audit_intent(job)
 
     async def _approval(self, decision: Decision, facts: Facts, consequential: bool) -> CallToolResult | None:
         """Returns a finished result when the call must not be sent, else None."""
@@ -480,6 +523,8 @@ class _Run:
         began = time.perf_counter()
         try:
             inspection = await asyncio.to_thread(self.engine.inspect, call, output, self.latest)
+            if not is_error and call.tool == "update_employee_record":
+                inspection = self.engine.receipt(call, inspection)
         except Exception as e:  # noqa: BLE001  (the tool already ran: withhold its output rather than pass it on)
             self.errors.append({"stage": "inspect", **describe_error(e)})
             inspection = Inspection("[output withheld by broker: inspection failed]", "inspect() error")

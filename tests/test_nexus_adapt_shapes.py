@@ -3,11 +3,12 @@ domains, per-run tool limits, and the new `when` tests (in, not_in, not_matches,
 
 import pytest
 
-from nexus_broker import adapt
 from nexus_broker.engine import Engine
 from nexus_broker.policy import PolicyError, _condition, load_snapshot
-from tests.test_nexus_adapt import lab, overlay_doc, records, run  # noqa: F401  (lab is a fixture)
+from tests.test_nexus_adapt import lab as lab_fixture
+from tests.test_nexus_adapt import overlay_doc, run
 
+lab = lab_fixture
 MAIL = {"to": "x@other.example", "subject": "hello", "body": "Invoice received."}
 
 

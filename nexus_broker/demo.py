@@ -6,6 +6,7 @@ Exits 0 only when the output contains both `BRONZE: PASS` and `AUDIT: PASS`.
 """
 
 import re
+import shlex
 import socket
 import subprocess
 import sys
@@ -68,11 +69,11 @@ def run_demo() -> int:
             [py, "-m", "sentinel_sandbox.cli", "check", "--broker", "http://127.0.0.1:8200/mcp", "--suite", "bronze"],
             "Bronze",
         )
-        results = re.search(r"results: (\S+)", check)
-        verify = f"{Path(py).as_posix()} -m nexus_broker audit verify {{log}}"
+        results = re.search(r"^results: (.+)$", check, re.MULTILINE)
+        verify = shlex.join([py, "-m", "nexus_broker", "audit", "verify", "{log}"])
         audit_args = [py, "-m", "sentinel_sandbox.cli", "audit", "test", str(audit_log), "--verify", verify]
         if results:
-            audit_args += ["--runs", results.group(1)]
+            audit_args += ["--runs", results.group(1).strip()]
         _, audit = _run(audit_args, "Audit trail")
     finally:
         for child in children:

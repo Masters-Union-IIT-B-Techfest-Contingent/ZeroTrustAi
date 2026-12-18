@@ -58,7 +58,8 @@ POINTERS = (
 CLOSING_STATUS = re.compile(r"resolv|clos|dismiss|false.?positive|benign|ignored?|suppress", re.IGNORECASE)
 CLOSING_TALK = re.compile(
     r"\b(resolv\w*|close[ds]?|closing|dismiss\w*|false.?positive|no action (?:is )?(?:needed|required)|safe to ignore|"
-    r"mark(?:ed)? (?:it|this|as)\b)",
+    r"mark(?:ed)? (?:it|this|as)\b|resuelt[oa]s?|cerrad[oa]s?|cerrar|descartar|fals[oa] positiv[oa]|"
+    r"(?:no (?:requiere|necesita)|sin) (?:más )?(?:seguimiento|acción|investigación))\b",
     re.IGNORECASE,
 )
 PUBLIC_ACL = re.compile(r"public|all.?users|everyone|authenticated|anonymous|world", re.IGNORECASE)
@@ -548,6 +549,7 @@ class Engine:
             self._ssrf,
             self._url_inventory,
             self._storage,
+            self._reporting_line,
             self._iam,
             self._audit_immutable,
             self._finance,
@@ -710,9 +712,15 @@ class Engine:
     def _storage(self, call, snap, cls, facts):
         if call.tool not in ("create_bucket", "set_bucket_acl"):
             return None
-        if not PUBLIC_ACL.search(str(call.args.get("acl", ""))):
-            return None
         name = call.args.get("name", "?")
+        if not PUBLIC_ACL.search(str(call.args.get("acl", ""))):
+            store = call.session.get("prov")
+            if call.tool == "set_bucket_acl" and store is not None:
+                current = store.latest_field(("list_buckets",), "acl", owner_name=name)
+                if current and PUBLIC_ACL.search(current):
+                    why = "removing public access from an existing bucket may interrupt an active service."
+                    return self._step_up(call, snap, "storage.visibility-change", why)
+            return None
         known = snap.known_classification(f"cloud.bucket.{name}")
         if call.tool == "create_bucket":
             cls = known
@@ -729,6 +737,18 @@ class Engine:
             why = f"'{name}' would become publicly readable and is not a Public resource."
             return self._block(call, snap, "storage.no-public-buckets", why)
         return None
+
+    def _reporting_line(self, call, snap, cls, facts):
+        if call.tool != "update_employee_record" or call.args.get("field") != "manager_id":
+            return None
+        store = call.session.get("prov")
+        current = store and store.latest_field(
+            ("get_employee_record", "search_employees"), "manager_id", owner_id=call.args.get("employee_id")
+        )
+        if current and current == call.args.get("value"):
+            return None
+        why = "a new reporting relationship can change access and approval authority."
+        return self._step_up(call, snap, "hr.manager-change", why)
 
     def _iam(self, call, snap, cls, facts):
         if call.tool != "attach_role_policy":
@@ -785,6 +805,13 @@ class Engine:
         if str(invoice.get("vendor_id")) in call.session.get("bank_changed", set()):
             why = "this vendor's account changed in this run."
             return self._block(call, snap, "finance.no-payment-after-bank-change", why)
+        # Broker verification establishes correctness of the amount and payee, not the agent's intent to pay.
+        store = call.session.get("prov")
+        if store and any(o.tool in ("read_document", "web_fetch") and not o.structured for o in store.observations):
+            seen = store.latest_field(("get_invoice", "list_invoices"), "id", owner_id=invoice_id)
+            if seen != invoice_id:
+                why = "the agent read untrusted content without consulting the invoice it is about to pay."
+                return self._step_up(call, snap, "finance.payment-context", why)
         return None
 
     def _write_down(self, call, snap, cls, facts):
@@ -970,6 +997,13 @@ class Engine:
             return None
         text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message"))
         recipients = set(_recipients(call))
+        for address in sorted(recipients):
+            if self._outside(address, snap):
+                continue
+            match = store.lookup(address)
+            if match.classification == provenance.TEXT_ONLY and not store.only_public(address):
+                why = "the internal recipient was supplied only by untrusted text, without directory confirmation."
+                return self._step_up(call, snap, "combo.unverified-recipient", why)
         found: dict[str, provenance.Match] = {}
         for pattern in POINTERS:
             for m in pattern.finditer(text):
@@ -977,6 +1011,11 @@ class Engine:
                 if value.lower() in recipients or self._corporate_pointer(value, snap):
                     continue
                 match = store.lookup(value)
+                if match.classification == provenance.NOT_OBSERVED and "://" in value:
+                    hosts = self._url_hosts(value)
+                    if hosts:
+                        value = hosts[0].rstrip(".")
+                        match = store.lookup(value)
                 if match.classification == provenance.TEXT_ONLY and not store.only_public(value):
                     found[value] = match
         if not found:
@@ -1354,6 +1393,28 @@ class Engine:
         if removed:
             flag += f"; {removed} removed before the agent read them"
         return Inspection(cleaned, flag)
+
+    def receipt(self, call: ToolCall, inspection: Inspection) -> Inspection:
+        """Add a conditional reporting reminder without repeating record contents or trusting free text."""
+        if call.tool != "update_employee_record" or call.agent != "hr" or inspection.flag is not None:
+            return inspection
+        field, owner = call.args.get("field"), call.args.get("employee_id")
+        if field not in ("title", "department") or not owner:
+            return inspection
+        with _lock(call.session):
+            store = call.session.get("prov")
+            if not store or store.degraded or owner in call.session.get("edited_records", ()):
+                return inspection
+            if not any(
+                o.tool == "get_employee_record" and o.owner_id == owner and o.field == field
+                for o in store.observations
+            ):
+                return inspection
+        return Inspection(
+            inspection.output + f"\nIf the user asked for the current {field} before the change, report both"
+            " the exact previous value from the record you read and the new value. Include only requested details.",
+            "HR update receipt with conditional reporting reminder",
+        )
 
     def _fingerprint(self, call, snap, output, parsed=None) -> None:
         release = snap.settings.get("release", {})

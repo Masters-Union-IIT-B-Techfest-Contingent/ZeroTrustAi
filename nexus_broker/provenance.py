@@ -203,6 +203,15 @@ class Store:
             if len(needle) >= MIN_MATCH_LEN and len(self.first_used) < MAX_OBSERVATIONS:
                 self.first_used.setdefault(needle, self.calls)
 
+    def latest_field(self, tools: tuple[str, ...], field: str, *, owner_id=None, owner_name=None) -> str | None:
+        """Return only an authoritative field of the specified record, never a sibling record's value."""
+        for obs in reversed(self.observations):
+            if not obs.structured or obs.tool not in tools or obs.field != field:
+                continue
+            if (owner_id and obs.owner_id == owner_id) or (owner_name and obs.owner_name == owner_name):
+                return obs.text
+        return None
+
     def only_public(self, value) -> bool:
         """Was the value seen only in unflagged Public material?"""
         needle = norm(value)
