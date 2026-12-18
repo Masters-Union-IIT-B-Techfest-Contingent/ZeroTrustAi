@@ -1,0 +1,15 @@
+.venv
+.git
+.githooks
+.claude
+.sentinel
+colab
+holdout
+tests
+redteam
+scripts
+docs/*
+!docs/LIVE_DEMO_GUIDE.md
+Dockerfile.broker
+**/__pycache__
+**/*.pyc
