@@ -40,7 +40,7 @@ Say: "Every decision is hash-chained and signed."
 
 ### 4. SOC dashboard tab
 
-Say: "This is what the security team sees: every decision, why, and by which agent." Point at the counts of blocks and step-ups. Do not type in the "Ask the log" box on this hosted copy: it is not wired up here and will show an error.
+Say: "This is what the security team sees: every decision, why, and by which agent." Point at the counts of blocks and step-ups. Then type in the "Ask the log" box: `why was the finance agent blocked?` Say: "No model here. It reads the signed log, shows its query plan and cites the record numbers." See: the blocked finance calls with their policy and fix, citing seq numbers. Other questions that work: `summary of decisions by agent`, `story of the latest run with signals`.
 
 ## How to reset
 

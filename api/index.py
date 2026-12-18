@@ -102,6 +102,32 @@ async def guide(_request):
 app.add_route("/guide", guide)
 
 
+async def soc_ask(request):
+    """The SOC page's Ask box: the real forensic assistant (nexus_broker.assistant, no model) on this demo's log."""
+    from nexus_broker import assistant
+    from starlette.responses import JSONResponse
+
+    try:
+        data = await request.json()
+    except ValueError:
+        return JSONResponse({"error": "send JSON"}, status_code=400)
+    q = data.get("q") if isinstance(data, dict) else None
+    if not isinstance(q, str) or not q.strip():
+        return JSONResponse({"error": "ask a question"}, status_code=400)
+    if len(q) > 500:
+        return JSONResponse({"error": "question too long"}, status_code=413)
+    world, guard = app.state.world, app.state.guard
+
+    def answer():
+        with guard:
+            return assistant.ask(world.audit_path, q.strip())
+
+    return JSONResponse(await run_in_threadpool(answer), headers={"Cache-Control": "no-store"})
+
+
+app.add_route("/soc/ask", soc_ask, methods=["POST"])
+
+
 class _SeedOnFreshInstance:
     def __init__(self, app):
         self.inner = app
