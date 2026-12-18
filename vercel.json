@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "includeFiles": "{playground,nexus_broker,src}/**,docs/LIVE_DEMO_GUIDE.md"
+    }
+  },
+  "regions": [
+    "bom1"
+  ]
+}

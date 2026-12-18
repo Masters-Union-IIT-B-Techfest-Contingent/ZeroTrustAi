@@ -164,7 +164,7 @@ def build_app() -> Starlette:
     def soc_data(_request):
         return JSONResponse(dashboard.summarize(dashboard.tail_records(world.audit_path)))
 
-    return Starlette(
+    app = Starlette(
         routes=[
             Route("/", page),
             Route("/soc", soc),
@@ -178,3 +178,7 @@ def build_app() -> Starlette:
             Route("/api/tamper", handler(verify), methods=["POST"]),
         ]
     )
+    # The hosted demo (api/index.py) reads these to fill an empty log on a fresh instance with real runs.
+    app.state.world = world
+    app.state.guard = guard
+    return app

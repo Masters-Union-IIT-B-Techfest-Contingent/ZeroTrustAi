@@ -11,3 +11,6 @@ dist/
 /audit/
 submission/build/
 models/
+
+.vercel
+.env*

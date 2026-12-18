@@ -1,4 +1,4 @@
-﻿# HANDOFF: Nexus ZeroTrust broker (Techfest 2026 ZeroTrust AI, Zscaler)
+# HANDOFF: Nexus ZeroTrust broker (Techfest 2026 ZeroTrust AI, Zscaler)
 
 ## Project
 Open-source inline MCP security broker between the 5 agents and 26 tools of the organisers' Sentinel Sandbox. It
@@ -8,6 +8,7 @@ Arnev Malik, Vinayak Kothari, Laksh Pradhwani.
 ## Links
 - Repo: https://github.com/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi (single branch: main)
 - Competition: https://techfest.org/competitions/zerotrust-ai
+- Hosted live demo (finale): https://nexus-live-demo-three.vercel.app (guide at /guide, docs/LIVE_DEMO_GUIDE.md)
 - Further reading: docs/IMPLEMENTATION_STATUS.md, docs/submission/
 
 ## Run
@@ -71,6 +72,7 @@ playground/ (UI). docs/submission/ (document sources, results.json, evidence). s
   trust, kill switch, A2A, Cedar/OPA, eBPF.
 
 ## Session log
+- 2026-12-18: hosted live demo on Vercel (branch live-demo-hosted, not merged): https://nexus-live-demo-three.vercel.app (project nexus-live-demo, region bom1). Entry api/index.py runs the real playground with /tmp paths, model off; docs/LIVE_DEMO_GUIDE.md (also at /guide) is the stage script; scripts/check_live_demo.py <url> checks it end to end. Redeploy: vercel deploy --prod --yes from the worktree.
 - 2026-12-16: after Adish's review of the v3.1 plan: approvals bind to a policy generation counter (A-B-A replay);
   benign twins for every hidden-text style added (tests/test_nexus_round3_followups.py). Decided: overlay may lower
   a classification (signed catalogue_downgrade alert), as in the master plan.
