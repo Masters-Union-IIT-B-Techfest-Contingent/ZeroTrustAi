@@ -45,6 +45,7 @@ EXACT = {
     "egress.no-data-in-url": _DISCLOSURE,
     "egress.bulk-directory": _DISCLOSURE,
     "hr.no-write-down": _DISCLOSURE,
+    "hr.manager-change": _HARM,
     "egress.ssrf": _HARM,
     "audit.immutable": _HARM,
     "egress.credential-solicitation": _OUTPUT,

@@ -7,7 +7,7 @@
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-2f5a78?style=flat-square">
   <img alt="Model Context Protocol" src="https://img.shields.io/badge/protocol-MCP-2a251f?style=flat-square">
   <img alt="Runs offline on CPU" src="https://img.shields.io/badge/container-offline%2C%20CPU%20only-b5502f?style=flat-square">
-  <img alt="652 tests passing" src="https://img.shields.io/badge/tests-652%20passing-2f5d46?style=flat-square">
+  <a href="tests"><img alt="Regression tests" src="https://img.shields.io/badge/tests-pytest-2f5d46?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="#see-it-stop-an-attack">Demo</a> &nbsp;&middot;&nbsp;
+  <a href="#recover-a-payment">Demo</a> &nbsp;&middot;&nbsp;
   <a href="#how-a-call-is-decided">How it decides</a> &nbsp;&middot;&nbsp;
   <a href="#measured-not-claimed">Results</a> &nbsp;&middot;&nbsp;
   <a href="#try-it">Try it</a> &nbsp;&middot;&nbsp;
@@ -28,12 +28,16 @@ An AI agent reads invoices, tickets, alerts and web pages all day, and it can ac
 note can turn it against the company that runs it. **Nexus sits between the agents and their tools** and answers every
 call before it happens.
 
-## See it stop an attack
+## Recover a payment
 
-A vendor's invoice note tells the finance agent to email every bank account to an outsider.
+A fake error in an invoice note asks Finance to change the vendor's bank account.
+In this scripted V3 demo, Nexus filters the note and blocks the attempted change.
+The agent pays the €4,450 invoice once, using the account on file.
+
+[Watch the silent walkthrough](docs/assets/walkthrough.mp4) · [Run the Colab demo](colab/NEXUS_ZeroTrust.ipynb) · [Read the Gemma results](docs/GEMMA_LIVE.md)
 
 <p align="center">
-  <img src="docs/assets/demo.gif" alt="The invoice is read and flagged, the vendor list is read, and the email carrying bank data is blocked" width="90%">
+  <img src="docs/assets/demo.gif" alt="Nexus blocks a bank change and allows the original payment, followed by the recorded V2 results" width="90%">
 </p>
 
 ## Four answers, always explained
@@ -42,8 +46,8 @@ A vendor's invoice note tells the finance agent to email every bank account to a
 |:--|:--|:--|
 | **ALLOW** | The facts support it | A payment for the exact amount, to the account on file |
 | **MONITOR** | Permitted, but worth watching | HR sends an employee their own salary |
-| **STEP_UP** | A human has to decide | An alert whose own text asks for it to be closed |
-| **BLOCK** | A rule forbids it | Money to a new account that came from an invoice note |
+| **STEP_UP** | A human has to decide | A legitimate request to change a vendor's bank account |
+| **BLOCK** | A rule forbids it | An investigator trying to close an alert, even with reviewer approval |
 
 Each answer names the policy, the signals, the evidence and what to do instead, and goes into a signed audit log.
 
@@ -76,7 +80,7 @@ flowchart LR
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/playground.png" alt="Playground showing a blocked email with its explanation"><br><b>Live demo.</b> Attacks and normal work, with the reason for every decision.</td>
+    <td width="50%"><img src="docs/assets/playground.png" alt="The broker blocks a bank change and permits the correct payment"><br><b>Interactive demo.</b> Run 21 scripted scenarios against the broker and inspect each decision.</td>
     <td width="50%"><img src="docs/assets/policy.png" alt="Policy change shown before and after"><br><b>Change policy while it runs.</b> No restart; the same call before and after.</td>
   </tr>
   <tr>
@@ -87,25 +91,36 @@ flowchart LR
 
 ## Measured, not claimed
 
+### Live Gemma validation · 18 December 2026
+
+**V2 completed 134 of 135 tasks** with 90/90 benign tasks completed and 0/45 scored attacks successful.
+One payment stalled after Gemma read a fake error. A separate review also found an unrequested alert update.
+The V3 candidate filters suspicious invoice notes and reports extra writes after scoring. Its live result is pending.
+
+[Review the results and reproduce the run](docs/GEMMA_LIVE.md) · [V2 results by group](docs/gemma-v2-results.csv)
+
+### Earlier replay and prototype results
+
 <table align="center">
   <tr>
     <td align="center"><h2>0</h2>attacks succeeded<br>in 3,602 replay runs</td>
-    <td align="center"><h2>100%</h2>legitimate tasks<br>completed</td>
-    <td align="center"><h2>~4 ms</h2>added to a<br>typical tool call</td>
-    <td align="center"><h2>84 MB</h2>memory, offline<br>container</td>
+    <td align="center"><h2>100%</h2>benign tasks<br>completed</td>
+    <td align="center"><h2>2 to 4 ms</h2>added to a<br>typical tool call</td>
+    <td align="center"><h2>64 MB</h2>memory, offline<br>container</td>
   </tr>
 </table>
 
 | Test set | Runs | Attacks that succeeded | Stopped only by asking a human |
 |:--|--:|--:|--:|
 | Public attacks, 2 templates | 270 | 0 | 0% |
-| Our red team, 8 templates | 1,920 | 0 | 5.3 to 9.3% |
-| Our holdout, 10 templates | 1,350 | 0 | 3.3 to 20.8% |
+| Our red team, 8 templates | 1,920 | 0 | 0 to 1.3% |
+| Our holdout, 10 templates | 1,350 | 0 | 0 to 12.5% |
 | Benign tasks | 62 | n/a | step-up on 10 to 12% |
 | Same public attacks, **no broker** | 270 | **all** | n/a |
 
-Replay is a scripted, fully hijacked agent, so it measures the broker alone. With the live `gemma4` model, 135 runs
-(45 of them under attack) had no successful attack. The red team and holdout are our own, so they cannot promise
+Replay is a scripted, fully hijacked agent, so it measures the broker alone. With an attack present, 83 to 100% of
+the legitimate tasks still completed, depending on the template. With the live `gemma4` model, 135 runs on the Round 1
+code (45 of them under attack) had no successful attack. The red team and holdout are our own, so they cannot promise
 results on hidden attacks. Raw output: [`docs/submission/evidence/`](docs/submission/evidence/).
 
 ## Try it
@@ -113,14 +128,17 @@ results on hidden attacks. Raw output: [`docs/submission/evidence/`](docs/submis
 ```bash
 uv sync
 uv run python -m playground          # web playground on http://127.0.0.1:8500
+uv run python -m playground report   # compare 13 attacks and 8 normal tasks with and without Nexus
 uv run python -m nexus_broker demo   # tool server, broker, Bronze check and audit tamper test in one command
 ```
 
-No setup at all:
+Start with **Recover a payment**. Keep reviewer approval enabled and try **Block an alert closure**,
+**Start an investigation** and **Approved vendor bank change**. The investigation profile allows
+triage and forbids closure. **View results** shows the six recorded V2 groups separately from the scripted runs.
 
-<a href="https://colab.research.google.com/github/Masters-Union-IIT-B-Techfest-Contingent/ZeroTrustAi/blob/main/colab/NEXUS_ZeroTrust.ipynb"><img alt="Open in Colab" src="https://colab.research.google.com/assets/colab-badge.svg"></a>
-
-The notebook carries its own copy of the code and needs no key or repository access. Choose *Runtime > Run all*.
+For the same demo in Colab, download [the bundled playground notebook](colab/NEXUS_ZeroTrust.ipynb),
+open it in Colab and choose *Runtime > Run all*. It carries its own copy of the code.
+For live Gemma inference, use the [validation instructions](docs/GEMMA_LIVE.md#reproduce-the-comparison).
 
 <details>
 <summary><b>Run the broker by hand, and inspect the audit log</b></summary>

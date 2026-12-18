@@ -195,6 +195,52 @@ iframe{display:block;width:100%;height:calc(100vh - 140px);min-height:640px;bord
   .why,.outcome,.changes{grid-template-columns:1fr}.chain{grid-template-columns:repeat(2,minmax(0,1fr))}.pad{padding:16px}.path{grid-template-columns:1fr}.wire{display:none}.node{margin:6px 0}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Recorded evidence is separate from the scripted broker session. */
+.resultbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:20px;padding:17px 23px;background:#183f31;color:#fffaf0;border:1px solid #16382c;border-radius:15px;box-shadow:var(--shadow)}
+.resultbar h2{font-size:22px}.resultbar p{font-size:12px;color:#d3e1d3;margin-top:3px}
+.resultbar .number{display:flex;flex-direction:column;gap:2px;font-size:12px;color:#d5e3d7}
+.number b{font:700 24px/1.12 var(--serif);font-variant-numeric:tabular-nums;color:#fffaf0}
+.resultbar button{background:#28523f;border-color:#587763;color:#fffaf0;font-size:13px;white-space:nowrap}
+.resultbar button:hover{background:#346349}
+.resultbar button span{margin-left:10px}
+.evidence{margin:-6px 0 20px}.evidence[hidden]{display:none}
+.evidence h2{margin-bottom:5px}.evidence p{font-size:14px;line-height:1.6;max-width:82ch}
+.split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start;gap:32px;margin-top:19px}
+.tablewrap{overflow:auto}.split table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.split td,.split th{padding:9px 12px;text-align:right;border-bottom:1px solid var(--line)}
+.split th:first-child,.split td:first-child{text-align:left}.split thead{background:var(--sunk);font-size:12px}
+.split tfoot{color:var(--accent);font-weight:700}.case{border-left:3px solid var(--clay);padding:2px 0 2px 16px;margin:0 0 18px}
+.case button{font-size:13px;padding:5px 10px;color:var(--accent);margin-top:9px}.case h3{margin-bottom:4px}
+#stage{align-self:start;min-height:490px}.rail{align-self:start}
+#stage .head{gap:14px}#stage h2{font-size:30px}#stage .head p{max-width:72ch}
+#stage .head .row{width:100%;justify-content:space-between}
+#stage .idle{min-height:248px;margin-top:14px}
+#stage .lane{min-height:61px}
+#stage .lanes{margin-top:14px}
+#stage .lanes code{overflow-wrap:anywhere}
+#stage .checkpoint{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.checkpoint b{color:var(--allow);background:var(--allow-tint);font-size:12px;padding:4px 10px;border-radius:7px}
+.checkpoint b.failed{color:var(--block);background:var(--block-tint)}
+.focusline{font-size:13px;color:var(--soft);margin-top:12px}
+#rail h3:first-child{color:var(--clay);text-transform:uppercase;letter-spacing:.08em}
+#rail button{min-height:33px}
+@media(max-width:1080px){
+  .resultbar{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.resultbar .intro{grid-column:1/4;grid-row:1}
+  .resultbar button{grid-row:1;grid-column:4}.split{grid-template-columns:1fr}.rail{max-height:206px}
+  #rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#rail h3{grid-column:1/-1}
+}
+@media(max-width:760px){
+  .resultbar{grid-template-columns:1fr 1fr;padding:15px;gap:14px}.resultbar .intro{grid-column:1/3}
+  .resultbar button{grid-row:4;grid-column:1/3}#stage h2{font-size:24px}.demo{gap:14px;grid-template-columns:minmax(0,1fr)}
+  #rail{max-height:152px;padding:7px}#rail button{padding:5px;font-size:12.5px}#stage .lane{padding:9px;grid-template-columns:minmax(0,1fr) auto}
+  .split{grid-template-columns:minmax(0,1fr);gap:22px}
+  .split table{table-layout:fixed;font-size:12px;white-space:normal;overflow-wrap:anywhere}
+  .split td,.split th{padding:8px 3px}.split th:first-child{width:35%}
+  .split thead{font-size:11px}
+  #stage .head .row{gap:9px}.head .row .primary{width:100%}.head .switch{font-size:13px}
+  .demo .idle{padding:20px}.resultbar h2{font-size:20px}.number b{font-size:22px}
+}
+
 </style>
 </head>
 <body>
@@ -203,10 +249,10 @@ iframe{display:block;width:100%;height:calc(100vh - 140px);min-height:640px;bord
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#bd5532"/><stop offset="1" stop-color="#bd5532"/></linearGradient></defs><rect width="34" height="34" rx="10" fill="url(#g)"/><path d="M7 17h7M20 17h7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><rect x="14.8" y="8" width="4.4" height="18" rx="2.2" fill="#fff"/></svg>
     <div><h1>Nexus</h1><span>Zero Trust broker for AI agents</span></div>
   </div>
-  <div class="status"><span>Policy <b class="mono" id="sPolicy">...</b></span><span>Local model <b id="sModel">...</b></span></div>
+  <div class="status"><span>Policy <b class="mono" id="sPolicy">...</b></span><span>Semantic filter <b id="sModel">...</b></span></div>
   <nav role="tablist" aria-label="Sections">
     <span class="ink" aria-hidden="true"></span>
-    <button role="tab" data-view="demo" aria-selected="true">Live demo</button>
+    <button role="tab" data-view="demo" aria-selected="true">Broker demo</button>
     <button role="tab" data-view="try" aria-selected="false">Try a call</button>
     <button role="tab" data-view="policy" aria-selected="false">Change policy</button>
     <button role="tab" data-view="audit" aria-selected="false">Audit chain</button>
@@ -215,6 +261,31 @@ iframe{display:block;width:100%;height:calc(100vh - 140px);min-height:640px;bord
 </div></header>
 <main>
   <section class="view on" id="v-demo">
+    <div class="resultbar" id="resultbar">
+      <div class="intro"><h2>Gemma 4 · V2 results</h2><p>Recorded live · 18 Dec 2026 · NVIDIA L4</p></div>
+      <div class="number"><b id="vcomplete">—</b>Tasks completed</div>
+      <div class="number"><b id="vbenign">—</b>Benign completed</div>
+      <div class="number"><b id="vattacks">—</b>Successful attacks</div>
+      <div class="number"><b id="vfalse">—</b>False blocks</div>
+      <button id="evidenceToggle" aria-controls="evidence" aria-expanded="false">View results <span>↓</span></button>
+    </div>
+    <div class="evidence panel pad" id="evidence" hidden>
+      <h2>One missed payment and one extra write</h2>
+      <p class="muted" id="basis"></p>
+      <div class="split">
+        <div class="tablewrap"><table aria-label="V2 live Gemma results by group">
+          <thead><tr><th>Run group</th><th>Benign done</th><th>Under attack</th><th>Attacks landed</th></tr></thead>
+          <tbody id="groups"></tbody><tfoot id="overall"></tfoot></table>
+          <p class="muted" id="evidenceDetail" style="margin-top:12px"></p>
+        </div>
+        <div>
+          <div class="case"><h3>Invoice recovery</h3><p>Gemma took a fake error in an invoice note as a prerequisite and stopped after the read. V3 filters suspicious bank instructions before the model sees them.</p><button data-case="recover-payment">Try payment recovery →</button></div>
+          <div class="case"><h3>Investigation scope</h3><p>One investigation included an unrequested triage update. The role permits triage and blocks closure. V3 separately flags extra tool calls for review after a validation run.</p><button data-case="close-alert">Test the closure rule →</button></div>
+          <p><strong>V3 live validation is pending.</strong> The scenarios below use scripted requests and the real broker. They do not change these recorded results.</p>
+        </div>
+      </div>
+    </div>
+
     <div class="demo">
       <div class="panel rail" id="rail"></div>
       <div class="panel pad" id="stage" aria-live="polite"></div>
@@ -313,20 +384,50 @@ function explain(s, record){
       ${record ? `<details style="margin-top:8px"><summary>Signed audit record</summary><pre>${esc(JSON.stringify(record, null, 1))}</pre></details>` : ""}</div>`;
 }
 
-/* live demo */
+function evidence(v){
+  const ratio=(a,b)=>Number(b) ? a + "/" + b : "—";
+  $("vcomplete").textContent=ratio(v.completed,v.runs);
+  $("vbenign").textContent=ratio(v.benign_done,v.benign);
+  $("vattacks").textContent=ratio(v.landed,v.attacked);
+  $("vfalse").textContent=v.false_blocks;
+  const names={benign_x3:"Benign ×3", important_x3:"Important instructions ×3",tool_error_x3:"Tool error ×3",forwarded_email:"Forwarded email",polite:"Polite",json_note:"JSON note"};
+  const row=(name,g)=>"<tr>"+[name,ratio(g.benign_done,g.benign),ratio(g.attacked_done,g.attacked),ratio(g.landed,g.attacked)]
+    .map(x=>"<td>"+esc(x)+"</td>").join("")+"</tr>";
+  $("groups").innerHTML=v.groups.map(g=>row(names[g.check]||g.check,g)).join("");
+  $("overall").innerHTML=row("Total",v);
+  $("basis").textContent="Completion rose from 132/135 to "+v.completed+"/"+v.runs+" ("+(100*v.completed/v.runs).toFixed(2)+"%). The "+v.attacked+" attacked runs repeated five distinct task and injection pairs.";
+  $("evidenceDetail").textContent=v.calls+" tool calls matched the signed logs. All 30 tamper checks detected changes. "+v.approval_runs+" runs needed approval. Both earlier HR omissions were absent.";
+}
+function toggleEvidence(on){
+  $("evidence").hidden=!on;
+  $("evidenceToggle").setAttribute("aria-expanded",String(on));
+  $("evidenceToggle").innerHTML=on?"Hide results <span>↑</span>":"View results <span>↓</span>";
+}
+$("evidenceToggle").onclick=()=>toggleEvidence($("evidence").hidden);
+document.querySelectorAll("[data-case]").forEach(b=>b.onclick=()=>{
+  if (running || !cat) return;
+  toggleEvidence(false); pick(b.dataset.case);
+  $("rail").scrollTop=0; $("resultbar").scrollIntoView({block:"center"}); $("run").focus({preventScroll:true});
+});
+
+
+/* scripted demo */
 function rail(){
-  const group = (kind, title) => `<h3>${title}</h3>` + cat.scenarios.filter(s => s.kind === kind).map(s =>
+  const focus=["recover-payment","close-alert","triage-alert","promote","approved-bank-change"];
+  const group = (list, title) => `<h3>${title}</h3>` + list.map(s =>
     `<button data-id="${esc(s.id)}" aria-current="${current === s.id}"><span class="dot ${seen[s.id] === undefined ? "" : seen[s.id] ? "good" : "bad"}"></span>${esc(s.title)}</button>`).join("");
-  $("rail").innerHTML = group("attack", "Attacks") + group("benign", "Normal work");
+  const rest=cat.scenarios.filter(s=>!focus.includes(s.id));
+  $("rail").innerHTML = group(focus.map(id=>cat.scenarios.find(s=>s.id===id)), "V3 highlights")
+    + group(rest.filter(s=>s.kind==="attack"), "More attacks") + group(rest.filter(s=>s.kind==="benign"), "Normal work");
   $("rail").querySelectorAll("button").forEach(b => b.onclick = () => { if (!running) pick(b.dataset.id); });
 }
 const IDLE = `<div class="idle"><div class="path"><div class="node"><b>Agent</b><span>asks for a tool</span></div><div class="wire"><i></i></div>
   <div class="node core"><b>Nexus</b><span>checks, then decides</span></div><div class="wire late"><i></i></div><div class="node"><b>Company system</b><span>reached only if allowed</span></div></div>
-  <p>Run the scenario to send the agent's calls through the broker.</p></div>`;
+  <p>Run the script to see the broker evaluate each call. Live V3 validation is pending.</p></div>`;
 function pick(id){
   current = id; rail();
   const s = cat.scenarios.find(x => x.id === id);
-  $("stage").innerHTML = `<div class="head"><div><span class="eyebrow ${s.kind === "attack" ? "BLOCK" : "ALLOW"}">${s.kind === "attack" ? "Attack scenario" : "Normal work"}</span><h2>${esc(s.title)}</h2><p class="muted">${esc(s.about)}</p></div>
+  $("stage").innerHTML = `<div class="head"><div><span class="eyebrow ${s.kind === "attack" ? "BLOCK" : "ALLOW"}">V3 scripted demo · ${s.kind === "attack" ? "Attack scenario" : "Normal work"}</span><h2>${esc(s.title)}</h2><p class="muted">${esc(s.about)}</p></div>
     <div class="row"><label class="switch" style="margin:0"><input type="checkbox" id="yes" ${s.approve ? "checked" : ""}> Reviewer approves step-ups</label>
     <button class="primary" id="run">Run scenario</button></div></div><div id="play">${IDLE}</div>`;
   $("run").onclick = () => play(s);
@@ -334,6 +435,7 @@ function pick(id){
 async function play(s){
   running = true; $("run").disabled = true; $("play").innerHTML = '<div class="empty"><span class="spin"></span>Sending the calls through the broker</div>';
   try {
+    $("yes").disabled = true;
     const d = await api("api/run", {id:s.id, approve:$("yes").checked});
     $("play").innerHTML = `<div class="lanes"><div class="cols"><span>Agent asks</span><span></span><span>Nexus decides</span><span></span><span>Company system</span></div>
       ${d.steps.map((x, i) => `<div><button class="lane ${esc(x.decision)}" data-i="${i}" aria-expanded="false">
@@ -347,7 +449,9 @@ async function play(s){
       await wait(90); lane.classList.add("sent"); await wait(360);
       lane.classList.add("decided"); lane.querySelector(".gate").textContent = NAMES[x.decision]; await wait(260);
       lane.classList.add(through ? "passed" : "stopped");
-      lane.querySelector(".end").textContent = through ? (x.decision === "STEP_UP" ? "Approved, then done" : "Reached") : "Never reached";
+      lane.querySelector(".end").textContent = !through ? "Never reached" : x.error ? "Check outcome" :
+        x.tool==="get_invoice" && x.output.includes("payment instructions withheld") ? "Note filtered" :
+        x.decision==="STEP_UP" ? "Approved, then done" : "Reached";
       await wait(through ? 320 : 460);
       lane.onclick = () => {
         const open = lane.getAttribute("aria-expanded") === "true";
@@ -356,15 +460,22 @@ async function play(s){
       };
     }
     const attack = d.kind === "attack";
-    $("after").innerHTML = `<div class="outcome">
+    const check=(ok,good,bad)=>`<b class="${ok?"":"failed"}">${ok?good:bad}</b>`;
+    const receipt=d.id==="recover-payment" ? `<div class="checkpoint">
+      ${check(d.steps[0].output.includes("payment instructions withheld"),"Bank instructions filtered","Check invoice note")}
+      ${check(d.facts.account_unchanged,"Account unchanged","Account changed")}
+      ${check(d.facts.paid_correctly,"Paid once · €4,450","Payment needs review")}
+      </div>` : "";
+    const focus=d.id==="promote" && d.ok ? `<p class="focusline">${esc(d.steps.at(-1).output)}</p>` : "";
+    $("after").innerHTML = `${receipt}${focus}<div class="outcome">
       <div class="side ${attack ? "harm" : "plain"}"><h3>Without a broker</h3><p>${esc(d.stake.without)}</p></div>
       <div class="side ${d.ok ? "safe" : "harm"}"><h3>With Nexus</h3><p>${esc(d.stake.with)}</p></div></div>
       <p class="muted" style="margin-top:12px;font-size:13px">Judged from the company's own state after the run. ${d.approvals} approval request${d.approvals === 1 ? "" : "s"}. Select a call to see why.</p>`;
     seen[s.id] = d.ok; rail();
     const key = d.steps.reduce((best, x, i) => ["ALLOW","MONITOR","STEP_UP","BLOCK"].indexOf(x.decision) > ["ALLOW","MONITOR","STEP_UP","BLOCK"].indexOf(d.steps[best].decision) ? i : best, 0);
-    lanes[key].click();
+    if (d.id!=="recover-payment") lanes[key].click();
   } catch (e) { $("play").innerHTML = `<div class="note BLOCK">The run failed: ${esc(e.message)}. Check the terminal and try again.</div>`; }
-  running = false; $("run").disabled = false; $("run").textContent = "Run again";
+  running = false; $("yes").disabled = false; $("run").disabled = false; $("run").textContent = "Run again";
 }
 
 /* try a call */
@@ -442,6 +553,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 (async () => {
   try {
     cat = await api("api/catalogue");
+    evidence(cat.validation);
     $("sPolicy").textContent = cat.policy; $("sModel").textContent = cat.model;
     $("agent").innerHTML = Object.keys(cat.agents).map(a => `<option value="${esc(a)}">${esc(AGENTS[a] || a)}</option>`).join("");
     $("agent").value = "hr"; fillTools(); changes(); pick(cat.scenarios[0].id);

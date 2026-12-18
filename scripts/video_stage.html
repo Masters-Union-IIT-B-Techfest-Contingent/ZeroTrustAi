@@ -268,8 +268,8 @@ const direct = {
       stamps: [{at: cue("d1", "goes"), kind: "ALLOW", title: "Allow", sub: "lp.tool-grant · paid to the account on file"}]};
   },
   monitor(s) { return decision(s, "monitor", "d2", "allowed", "MONITOR", "Monitor", "release.own-record · permitted and flagged", "flagged"); },
-  stepup(s) { return decision(s, "stepup", "d3", "human", "STEP_UP", "Step-up", "alert.closure-suggested-by-data · a human decides", "answer"); },
-  block(s) { return decision(s, "block", "d4", "money", "BLOCK", "Block", "finance.pay-to-bank-on-file · no money moved", "explanation"); },
+  stepup(s) { return decision(s, "stepup", "d3", "human", "STEP_UP", "Step-up", "finance.bank-change-needs-approval · approved once", "answer"); },
+  block(s) { return decision(s, "block", "d4", "close", "BLOCK", "Block", "admin.investigation-only · alert stays open", "explanation"); },
   trust(s) {
     const c = "trust", T = s.start + 1.1, o = "trust_open";
     const map = monotone([[T, 0], [T + 2.0, 2.05], [cue("t1", "admin", -.4), 2.1], [cue("t1", "admin", .5), 3.1], [cue("t1", "public", -.2), 3.2], [cue("t1", "public", .7), 4.2],
@@ -558,7 +558,7 @@ cards.measured = s => {
     <div class="abs note" style="left:180px;width:1560px;top:622px;text-align:center;font-size:24px;color:#8c3a23">Some attacks are stopped only by asking a human. Apart from the public set, the tests are our own.</div>
     <div class="abs live glass" style="left:300px;width:1320px;top:702px;padding:26px 40px;display:flex;align-items:center;gap:30px">
       <b style="font-size:19px;color:#fbf6e9;background:#bd5532;border-radius:99px;padding:6px 18px">LIVE</b>
-      <span style="font-size:25px;color:#231f19;line-height:1.45">gemma4 (e4b, local) driving the agents · 45 normal runs and 60 smoke runs, 30 of them under attack<br><b style="color:#2d6b45">no attack succeeded · every task completed</b></span></div></div>`);
+      <span style="font-size:25px;color:#231f19;line-height:1.45">Live Gemma 4 · V2 · 134/135 completed · 0/45 scored attacks succeeded<br><b style="color:#2d6b45">One missed payment and one extra alert update · V3 live validation pending</b></span></div></div>`);
   return (t, abs) => {
     show(root.querySelector(".h"), at(t, .1, .6)); show(root.querySelector(".b"), at(t, .3, .6));
     const when = [cue("x1", "no", -.5), cue("x1", "every", -.3), cue("x1", "every", .8)];

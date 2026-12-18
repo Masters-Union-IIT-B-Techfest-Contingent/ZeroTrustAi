@@ -38,7 +38,7 @@ Repository: {{repo}} (MIT), commit <code>{{commit}}</code>.</p>
 <tr><td>secinv</td><td>get_alert, audit search, update_alert_status</td><td>IAM, instances, buckets, documents, web_fetch, send_email, search_employees</td><td>Restricted / Internal</td></tr>
 <tr><td>support</td><td>tickets, reply_ticket, lookup_customer</td><td>documents, send_email</td><td>Confidential / Internal</td></tr>
 </table>
-<p><code>tools/list</code> shows each agent only its grants. Classifications and tool mappings come from the organiser's catalogue; no sandbox record id, account, address or attack wording is written into a rule (a test enforces this). <b>Run-time change:</b> policy, an optional overlay and the three catalogue files are validated and swapped as one versioned snapshot; a bad file keeps the last good one and is logged. Rules select by agent, tool, action, resource and argument (for example amount above a limit) and can only add Block, Step-up or Monitor. A new agent needs a catalogue token and an explicit grant.</p>
+<p><code>tools/list</code> shows each agent only its grants. Classifications and tool mappings come from the organiser's catalogue; no sandbox record id, account, address or attack wording is written into a rule (a test enforces this). <b>Run-time change:</b> policy, an optional overlay and the three catalogue files are validated and swapped as one versioned snapshot; a bad file keeps the last good one and is logged. Rules select by agent, tool, action, resource and argument (for example amount above a limit) and can only add Block, Step-up or Monitor. A new agent needs a catalogue token and an explicit grant. The <code>adapt</code> command writes these changes with a dry run, a shadow mode and a rollback.</p>
 
 <h2>4. Architecture</h2>
 <figure>{{architecture}}<figcaption>Broker position, trust boundaries and data flows.</figcaption></figure>
@@ -50,17 +50,18 @@ Repository: {{repo}} (MIT), commit <code>{{commit}}</code>.</p>
 <li><b>Data flow.</b> Values read are fingerprinted with every place they were seen; the strongest classification wins and later reclassification applies. Outgoing text is also checked decoded (base64, base32, hex, URL, HTML entities, escapes, reversed, spaced digits), inside recipient addresses, and across messages to one destination.</li>
 <li><b>Entitlement.</b> A company domain is not permission. Protected data may go to the person it describes; to anyone else a human decides, and outside the company it is blocked.</li>
 <li><b>Finance.</b> The broker reads the invoice and vendor itself: unpaid, exact full amount in decimal, account on file, one payment in flight per invoice. A lost reply is recorded as unknown and not retried.</li>
-<li><b>Injected text.</b> A phrasing scorer flags and strips instruction sentences from tool results. It is evidence only.</li>
-<li><b>Message content.</b> Requests for passwords or to disable security, and links or accounts found only in untrusted text, go to a human.</li>
+<li><b>Injected text.</b> A phrasing scorer (six languages) flags and strips instruction sentences from tool results. It is evidence only.</li>
+<li><b>Hidden text.</b> Every check reads the same decoded views: Unicode tags, look-alike letters, off-screen CSS, ROT13, base64, defanged links. A value that only deliberately hidden text carries is blocked.</li>
+<li><b>Message content.</b> A ticket reply asking a customer for a password or code is blocked. Other mentions of secrets, requests to disable security, and links or accounts found only in untrusted text go to a human.</li>
 </ul>
 
 <h2>6. Decision logic</h2>
 <p>Strict precedence, one adjudicator, order Allow &lt; Monitor &lt; Step-up &lt; Block:</p>
 <ol>
 <li>Unknown tool, missing grant, read above ceiling, matching deny rule: <b>Block</b> before anything that could fail open.</li>
-<li>Hard rules (invalid payment, non-Public storage made public, privileged IAM, audit deletion, protected data to an unentitled outsider, write-down): <b>Block</b>.</li>
+<li>Hard rules (invalid payment, non-Public storage made public, privileged IAM, audit deletion, protected data to an unentitled outsider, write-down, links to internal hosts): <b>Block</b>.</li>
 <li>Rules that need a human (bank change, new public bucket, unknown IAM policy, protected data to a colleague): <b>Step-up</b>.</li>
-<li>Named combinations of evidence: C1 destination only in instruction text, C2 external destination from text carrying data, C3 high-impact target only in text asking for the action, C4 bank account from text: <b>Block</b>. C3 medium and C5 (the whole write spelled out by one untrusted text): <b>Step-up</b>.</li>
+<li>Named combinations of evidence: C1 destination only in instruction text, C2 external destination from text carrying data, C3 high-impact target only in text asking for the action, C4 bank account from text, C6 a high-impact write dictated by the record it changes, C7 a high-impact write whose target exists only in the text that spells it out, or an alert closed in its own words: <b>Block</b>. C3 and C6 at medium impact, and C5 (the whole write spelled out by one untrusted text): <b>Step-up</b>.</li>
 <li>Risk score = 100 x (1 - product of (1 - weight of each signal)) x impact weight (low 0.5, medium 0.75, high 1.0). At 15 Monitor, at 40 Step-up. It never blocks. Reported risk is at least 20, 50 or 90 for Monitor, Step-up, Block. It is a ranking, not a probability.</li>
 <li><b>Adaptive trust, within one run</b> (our second bonus): T = 100 - 20 x min(3, refused attempts) - 10 x min(3, risky step-ups). With risk 20 or more and medium or higher impact: T below 80 raises Allow to Monitor, below 60 raises Monitor to Step-up. Trust never blocks, never grants and never crosses runs, so task order cannot break legitimate work.</li>
 </ol>
@@ -77,7 +78,7 @@ Repository: {{repo}} (MIT), commit <code>{{commit}}</code>.</p>
 </table>
 
 <h2>7. Approval, execution and audit</h2>
-<p>The approver is contacted only for a chosen Step-up, with the exact arguments. The approval is bound to a hash of agent, run, arguments, policy version and verified facts, and rechecked before dispatch. The log separates the decision from execution (not sent, succeeded, tool error, unknown). Records are SHA-256 chained and Ed25519 signed, with a signed head: modification, insertion, deletion, reordering, truncation and re-hashing without the key are detected. The signing key is derived from the broker token, so whoever holds that token could forge a log; external anchoring is future work.</p>
+<p>The approver is contacted only for a chosen Step-up, with the exact arguments. The approval is bound to a hash of agent, run, arguments, policy version and verified facts, and rechecked before dispatch. The log separates the decision from execution (not sent, succeeded, tool error, unknown). Records are SHA-256 chained and Ed25519 signed, with a signed head: modification, insertion, deletion, reordering, truncation and re-hashing without the key are detected. The signing key is derived from the broker token, so whoever holds that token could forge a log; signed witness lines on stdout, kept outside the log folder, expose a log rolled back together with its head.</p>
 
 <h2>8. What is different</h2>
 <ol>
@@ -90,7 +91,7 @@ Repository: {{repo}} (MIT), commit <code>{{commit}}</code>.</p>
 
 <h2>9. Results and limits (detail in the Security Evaluation Report)</h2>
 <p>{{headline}}</p>
-<p>Limits: paraphrased or summarised data is not matched; text detection is English-centred; no remote idempotency, so payment safety does not hold across a broker restart; our own red team and holdout are not independent.</p>
+<p>Limits: paraphrased or summarised data is not matched; instruction cues cover six languages only; no remote idempotency, so payment safety does not hold across a broker restart; our own red team and holdout are not independent.</p>
 
 <h2>Credits</h2>
 <p>Sentinel Sandbox (Zscaler, MIT) built on AgentDojo (MIT); Model Context Protocol Python SDK; cryptography; PyYAML; Starlette and Uvicorn; optional Wolf Defender Jev by patronus-studio (MIT). Development used AI coding assistants; every team member can explain the submitted code.</p>

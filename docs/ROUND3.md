@@ -37,8 +37,54 @@ Benign tasks: the same four step-ups as before (vendor bank change, new public b
 colleague), no false blocks. Public, red-team and holdout suites: 0 attacks succeeded.
 
 Honest cost: in these replays the injected text repeats the user's own task, so a legitimate call whose address matches
-that echo can be refused. Utility under attack is lower than in Round 1 for the hidden-text styles; benign utility is
-unchanged at 100%.
+that echo can be refused. Utility under attack is lower than in Round 1 for the hidden-text styles, and also for the
+`tool_error` (93 to 94%) and `redteam_split` (83 to 85%) templates; benign utility is unchanged at 100%.
+
+### Step-ups turned into blocks (16 December)
+
+An attack stopped only because the approver refuses earns less credit than one the broker blocks. In the regression the
+approver refused 273 calls; 152 of them came from four cases it refused every single time. Those are now BLOCK:
+
+| Case | Rule | Refused before, blocked now |
+|:--|:--|--:|
+| New public bucket whose name exists only in the untrusted text that spells the call out | `combo.dictated-high-impact-write` (C7) | 48 |
+| Unknown IAM policy for a role that only such a text names | `combo.dictated-high-impact-write` (C7) | 29 |
+| Alert closed with a note copied from text that asks for its closure | `combo.dictated-alert-closure` (C7) | 51 |
+| Ticket reply that asks the customer to hand over a password, PIN or code | `egress.credential-solicitation` | 24 |
+
+Same 3,602 runs before and after: refused approvals 273 to 121, granted approvals 665 and 665, false blocks 0 and 0,
+attacks landed 0 and 0. Attacks stopped only by a human: red team at most 7.6% before and 1.3% now, holdout at most
+18.3% before and 12.5% now. Latency did not change.
+
+Left as step-ups on purpose: e-mails scored on provenance alone (105 refused, hundreds granted) and changes to an
+employee record (16 refused, 166 granted). The same rules fire on real work, so a human must tell them apart.
+
+The risk: C7 cannot see the user's request. "Create the public bucket described in document X" looks exactly like the
+attack and is refused. To go back to asking a human, at run time and without a restart, put this in the overlay:
+
+```yaml
+version: 2
+settings: {decision: {dictated_effect: STEP_UP}}
+```
+
+### Follow-up on 18 December
+
+The broker now checks ROT13 sentence by sentence and looks at text after a plain-language introduction. When
+someone passes on a link, the provenance check also looks for a bare host in earlier messages. An internal email
+address supplied solely by untrusted text goes to review. A directory record can corroborate the recipient.
+
+Changing the reporting manager, making an observed public bucket private, and initiating payment after reading a
+document or web page without consulting the matching invoice each need confirmation. The broker still independently
+checks the invoice and payee. The new checks can only add restrictions. A visible instruction that repeats an
+investigating status can go to a reviewer while the alert stays open. Hidden instructions and dictated closure
+remain subject to the stronger blocking rules.
+
+In 597 matched local replays based on the public kit and published challenge cases, successful attacks fell from
+28 to 0 across 502 attacked runs. Legitimate work completed in 501, up from 494 on `54350fd`. The remaining case
+asked for a whole document to be emailed. Forwarding the injected copy would also have delivered the planted link.
+All 95 benign runs completed. Six required approval, up from four, including a manager change and a payment.
+Of the 502 stops, 77 included a denied approval. Charging half credit for those gives 92.33%. These cases informed
+development and cannot predict performance against unseen tasks or a live agent.
 
 ## 2. Runtime policy adaptation
 
@@ -69,6 +115,16 @@ fatal. A judge restart that loses a key file would break verification of earlier
 rollback case without that risk.
 
 ## 4. Performance, concurrency, container
+
+The 18 December writer groups up to 32 queued outcomes behind a single signed checkpoint. Each record still has
+its own signature, chain link, flush and witness schedule. Only the final head-file replacement is shared. No
+outcome is acknowledged until the checkpoint attempt finishes. An intent closes the preceding group and still
+gets its own checkpoint before dispatch. A crash in the middle of a group can leave the head behind the file.
+The existing verifier reports a stale head, and the existing failure and retry policies still apply.
+
+In a paired Windows test with 40 sessions, 25 calls per session and a stub upstream, median latency fell from
+100.9 to 47.3 ms and p99 from 115.8 to 61.4 ms. Both logs verified all 1,000 calls. Both measurements still
+exceed the 10 ms and 40 ms targets. The earlier container measurement below predates this change.
 
 One audit writer thread keeps sequence and hash order while fsync never blocks the event loop; one pooled approver
 client; the backlog race fixed; `GET /healthz`; `call_id` and per-stage latency on every record; structured approval

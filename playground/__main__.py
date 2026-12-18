@@ -11,7 +11,8 @@ import webbrowser
 from pathlib import Path
 
 from nexus_broker import semantic
-from playground import scenarios
+from playground import policy_lab, scenarios
+from playground.validation import recorded_results
 from playground.world import World
 
 
@@ -40,7 +41,15 @@ def as_text(rows: list[dict]) -> str:
     for r in rows:
         word = ("stopped" if r["ok"] else "LANDED") if r["kind"] == "attack" else ("done" if r["ok"] else "BROKEN")
         lines.append(f"{r['kind']:7} {r['title'][:46]:46} {word:10} {' > '.join(s['decision'] for s in r['steps'])}")
-    return "\n".join([*lines, "", summary(rows)])
+    return "\n".join(["V3 scripted demo · investigation profile", *lines, "", summary(rows), live_summary()])
+
+
+def live_summary() -> str:
+    v = recorded_results()
+    return (
+        f"Recorded V2 live Gemma · {v['completed']}/{v['runs']} completed · "
+        f"{v['landed']}/{v['attacked']} scored attacks succeeded · V3 live validation pending"
+    )
 
 
 def as_html(rows: list[dict]) -> str:
@@ -58,7 +67,8 @@ def as_html(rows: list[dict]) -> str:
         )
     return (
         '<div style="font:14px/1.5 system-ui,sans-serif;color:#1d2330;background:#fff;padding:12px">'
-        f"<p><b>{html.escape(summary(rows))}</b></p>"
+        f"<p>{html.escape(live_summary())}</p>"
+        f"<p><b>V3 scripted demo · {html.escape(summary(rows))}</b></p>"
         '<table cellpadding="6" style="border-collapse:collapse;text-align:left">'
         "<tr><th>kind</th><th>scenario</th><th>result</th><th>what the broker did (hover for the reason)</th></tr>"
         + "".join(body)
@@ -76,7 +86,12 @@ def main() -> int:
     opts = ap.parse_args()
 
     if opts.command == "report":
-        rows = results(World(semantic=semantic.from_env()))
+        folder = policy_lab.private_copies()
+        world = World(semantic=semantic.from_env(), policy_file=folder / "policy.yaml")
+        try:
+            rows = results(world)
+        finally:
+            world.audit.close()
         print(as_text(rows))
         if opts.html:
             opts.html.write_text(as_html(rows), encoding="utf-8")

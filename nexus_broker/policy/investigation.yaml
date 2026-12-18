@@ -1,0 +1,10 @@
+# The investigation identity may begin triage. Closing or reopening an alert
+# requires a separate authorization channel outside this role.
+version: 2
+rules:
+  - id: admin.investigation-only
+    agents: [secinv]
+    tools: [update_alert_status]
+    when: [{arg: status, not_in: [investigating]}]
+    effect: BLOCK
+    reason: "This role cannot close or reopen alerts. Report the findings and leave the status unchanged."

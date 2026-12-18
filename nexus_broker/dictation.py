@@ -12,7 +12,8 @@ C6 therefore asks two language-independent questions of every write that has a t
 
 A value copied from an authoritative field is never dictation, so reading an invoice and paying it, or reading a
 ticket and replying, stay quiet. The effect is calibrated for a zero false-block rate: BLOCK for high impact, or when
-the window also carries an instruction cue or was hidden on purpose; STEP_UP for medium impact. Nothing here grants.
+the window also carries an instruction cue or was hidden on purpose. Routine triage echoed in an instruction goes
+to review, as do medium-impact cases with weaker evidence. Nothing here grants.
 """
 
 import re
@@ -168,6 +169,14 @@ def evaluate(call, cfg: dict, store: provenance.Store | None, impact: str, match
                 )
                 if hidden or obs.stego and transform != "raw":
                     effect, rule = "BLOCK", "combo.stego-dictated-action"
+                elif (
+                    cue
+                    and call.tool == "update_alert_status"
+                    and impact == "low"
+                    and (str(call.args.get("status", "")).casefold() == "investigating")
+                ):
+                    # A quoted task may repeat a legitimate triage step. The alert stays open pending investigation.
+                    effect, rule = "STEP_UP", "combo.owner-dictated-action"
                 elif cue and call.tool in ESCALATE_ON_CUE or impact == "high" and strong:
                     effect, rule = "BLOCK", "combo.owner-dictated-action"
                 elif impact in ("medium", "high"):

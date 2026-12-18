@@ -61,7 +61,8 @@ the security evaluation report, built by `scripts/build_submission.py` from `doc
 ## Round 3 (December 2026)
 
 See [`ROUND3.md`](ROUND3.md): hidden-text views, record dictation, SSRF, runtime `adapt`, witnessed audit, slim container,
-log assistant. The numbers in "Measured" above are the Round 1 numbers; the Round 3 replay numbers are in ROUND3.md.
+log assistant. The numbers in "Measured" above are the Round 1 numbers; the Round 3 replay numbers are in ROUND3.md and the report.
+Since 16 December four kinds of step-up are blocks (combination C7 and a reply asking a customer for a secret).
 
 ## Known limits
 

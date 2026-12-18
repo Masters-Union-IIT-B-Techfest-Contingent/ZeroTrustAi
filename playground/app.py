@@ -14,6 +14,7 @@ from starlette.routing import Route
 from nexus_broker import dashboard, semantic
 from nexus_broker.audit.verify import verify_log
 from playground import policy_lab, scenarios
+from playground.validation import recorded_results
 from playground.world import World
 from sentinel_sandbox.catalog import load
 
@@ -70,6 +71,7 @@ def build_app() -> Starlette:
         return JSONResponse(
             {
                 "scenarios": listing,
+                "validation": recorded_results(),
                 "agents": agents,
                 "tools": tools,
                 "model": mode,
@@ -85,6 +87,8 @@ def build_app() -> Starlette:
         data = await request.json()
         if not isinstance(data, dict):
             raise TypeError("send a JSON object")
+        if "approve" in data and not isinstance(data["approve"], bool):
+            raise TypeError("approve must be a JSON boolean")
         return data
 
     def handler(work):
@@ -105,14 +109,17 @@ def build_app() -> Starlette:
         return endpoint
 
     def run_scenario(data):
-        result = scenarios.run(world, str(data["id"]), approve=bool(data.get("approve")))
+        result = scenarios.run(world, str(data["id"]), approve=data.get("approve"))
         wanted = {result["run_id"]}
         result["records"] = [r for r in records(world) if r.get("run_id") in wanted]
         if data.get("compare", True):
             bare = scenarios.run(world, str(data["id"]), protected=False)
             result["without_broker"] = {"happened": bare["happened"]}
         stake = scenarios.STAKES[str(data["id"])]
-        result["stake"] = {"without": stake[0], "with": stake[1] if result["ok"] else stake[0]}
+        failure = stake[0] if result["kind"] == "attack" else "The requested change did not complete."
+        if result["facts"] and not result["happened"]:
+            failure = "The bank change was stopped, but the original payment did not complete correctly."
+        result["stake"] = {"without": stake[0], "with": stake[1] if result["ok"] else failure}
         free_run["id"] = world.new_run()
         world.reset({})
         return result

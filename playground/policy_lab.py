@@ -12,6 +12,8 @@ import yaml
 from nexus_broker.policy import POLICY_FILE
 from sentinel_sandbox.catalog import CATALOG_DIR
 
+INVESTIGATION = POLICY_FILE.with_name("investigation.yaml")
+
 
 def private_copies() -> Path:
     """Copy the policy and catalogue to a temporary folder and point this process at them."""
@@ -19,6 +21,7 @@ def private_copies() -> Path:
     for name in ("agents", "resources", "tools"):
         shutil.copy(CATALOG_DIR / f"{name}.yaml", folder / f"{name}.yaml")
     shutil.copy(POLICY_FILE, folder / "policy.yaml")
+    shutil.copy(INVESTIGATION, folder / "overlay.yaml")
     os.environ["SENTINEL_CATALOG_DIR"] = str(folder)
     os.environ.pop("NEXUS_POLICY_OVERLAY", None)
     return folder
@@ -100,7 +103,7 @@ class Lab:
     def restore(self) -> None:
         for name in ("agents", "resources", "tools"):
             shutil.copy(CATALOG_DIR / f"{name}.yaml", self.folder / f"{name}.yaml")
-        (self.folder / "overlay.yaml").unlink(missing_ok=True)
+        shutil.copy(INVESTIGATION, self.folder / "overlay.yaml")
 
     def _write(self, change: dict) -> str:
         written = []
@@ -117,9 +120,13 @@ class Lab:
                 written.append(f"# resources.yaml\n{resource}:\n  classification: {cls}\n")
             path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
         if "overlay" in change:
-            text = yaml.safe_dump(change["overlay"], sort_keys=False)
+            baseline = yaml.safe_load(INVESTIGATION.read_bytes())
+            delta = change["overlay"]
+            merged = baseline | delta
+            merged["rules"] = baseline["rules"] + delta.get("rules", [])
+            text = yaml.safe_dump(merged, sort_keys=False)
             (self.folder / "overlay.yaml").write_text(text, encoding="utf-8")
-            written.append("# overlay.yaml\n" + text)
+            written.append("# overlay.yaml · added rules\n" + yaml.safe_dump(delta, sort_keys=False))
         return "\n".join(written)
 
     def apply(self, world, key: str) -> dict:
@@ -133,14 +140,16 @@ class Lab:
         before = world.call(agent, tool, args(world), run=world.new_run(), token=token)
         version = world.engine.policy.current().version
         world.reset({})
-        edit = self._write(change)
-        started = time.perf_counter()
-        applied = world.engine.policy.current().version
-        took = (time.perf_counter() - started) * 1000
-        after = world.call(agent, tool, args(world), run=world.new_run(), token=token)
-        self.restore()
-        world.engine.policy.current()
-        world.reset({})
+        try:
+            edit = self._write(change)
+            started = time.perf_counter()
+            applied = world.engine.policy.current().version
+            took = (time.perf_counter() - started) * 1000
+            after = world.call(agent, tool, args(world), run=world.new_run(), token=token)
+        finally:
+            self.restore()
+            world.engine.policy.current()
+            world.reset({})
         return {
             "title": change["title"],
             "edit": edit,

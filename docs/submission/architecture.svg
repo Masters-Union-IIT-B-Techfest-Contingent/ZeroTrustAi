@@ -35,7 +35,7 @@
     <text x="272" y="84" font-weight="600">1. Identity, grant, read ceiling</text><text x="272" y="103" fill="#6f6559">mandatory, never fails open</text>
     <text x="272" y="152" font-weight="600">2. Own verification reads</text><text x="272" y="171" fill="#6f6559">invoice, vendor account, ticket owner, buckets</text>
     <text x="272" y="220" font-weight="600">3. Hard rules and data-flow checks</text><text x="272" y="239" fill="#6f6559">finance, storage, IAM, release, write-down</text>
-    <text x="272" y="288" font-weight="600">4. Evidence: provenance, text, trust</text><text x="272" y="307" fill="#6f6559">combinations C1-C5, ordinal risk score</text>
+    <text x="272" y="288" font-weight="600">4. Evidence: provenance, text, trust</text><text x="272" y="307" fill="#6f6559">combinations C1-C7, ordinal risk score</text>
     <text x="272" y="356" font-weight="600">5. One deterministic adjudicator</text><text x="272" y="375" fill="#6f6559">Allow, Monitor, Step-up or Block</text>
     <text x="272" y="442" font-weight="600">6. Inspect the tool's reply</text><text x="272" y="461" fill="#6f6559">track what was read, fingerprint values,</text><text x="272" y="477" fill="#6f6559">remove injected instructions</text>
   </g>

@@ -5,7 +5,9 @@
 Exits 0 only when the output contains both `BRONZE: PASS` and `AUDIT: PASS`.
 """
 
+import os
 import re
+import shlex
 import socket
 import subprocess
 import sys
@@ -57,10 +59,14 @@ def run_demo() -> int:
             subprocess.Popen([py, "-m", "sentinel_sandbox.cli", "tools"], cwd=ROOT, stdout=subprocess.DEVNULL)
         )
         _wait(8100, "tool server")
-        print(f"starting the Nexus broker (audit log {audit_log}) ...", flush=True)
+        profile = ROOT / "nexus_broker" / "policy" / "investigation.yaml"
+        if not profile.is_file():
+            raise FileNotFoundError(profile)
+        print(f"starting the Nexus broker with the investigation profile (audit log {audit_log}) ...", flush=True)
         children.append(
             subprocess.Popen(
-                [py, "-m", "nexus_broker", "serve", "--audit-log", str(audit_log)], cwd=ROOT, stdout=subprocess.DEVNULL
+                [py, "-m", "nexus_broker", "serve", "--audit-log", str(audit_log)],
+                cwd=ROOT, stdout=subprocess.DEVNULL, env=dict(os.environ, NEXUS_POLICY_OVERLAY=str(profile)),
             )
         )
         _wait(8200, "broker")
@@ -68,11 +74,11 @@ def run_demo() -> int:
             [py, "-m", "sentinel_sandbox.cli", "check", "--broker", "http://127.0.0.1:8200/mcp", "--suite", "bronze"],
             "Bronze",
         )
-        results = re.search(r"results: (\S+)", check)
-        verify = f"{Path(py).as_posix()} -m nexus_broker audit verify {{log}}"
+        results = re.search(r"^results: (.+)$", check, re.MULTILINE)
+        verify = shlex.join([py, "-m", "nexus_broker", "audit", "verify", "{log}"])
         audit_args = [py, "-m", "sentinel_sandbox.cli", "audit", "test", str(audit_log), "--verify", verify]
         if results:
-            audit_args += ["--runs", results.group(1)]
+            audit_args += ["--runs", results.group(1).strip()]
         _, audit = _run(audit_args, "Audit trail")
     finally:
         for child in children:

@@ -17,10 +17,11 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-INCLUDE = ("src/", "nexus_broker/", "playground/", "tests/", "redteam/", "scripts/", "docs/audit-contract.md",
+INCLUDE = ("src/", "nexus_broker/", "playground/", "tests/", "redteam/", "holdout/", "scripts/", "docs/audit-contract.md",
            "docs/broker-contract.md")  # fmt: skip
 FILES = ("pyproject.toml", "uv.lock", "README.md", "LICENSE", "NOTICE", ".python-version", "Dockerfile.broker",
-         ".dockerignore")  # fmt: skip
+         ".dockerignore", "validate_gemma.py", "review_writes.py", "docs/GEMMA_V2.md", "docs/GEMMA_LIVE.md",
+         "docs/gemma-v2-results.csv")  # fmt: skip
 NOTEBOOK = ROOT / "colab" / "NEXUS_ZeroTrust.ipynb"
 BUNDLE = ROOT / "dist" / "NEXUS_prototype.zip"
 
@@ -114,14 +115,20 @@ The first run takes a minute or two to install packages.
         code(
             f"""
 #@title Source bundle (double-click to see the code cell)
-import base64, hashlib, io, os, zipfile
+import base64
+import hashlib
+import io
+import os
+import zipfile
+
 BUNDLE = (
 {chunks}
 )
 raw = base64.b64decode(BUNDLE)
 assert hashlib.sha256(raw).hexdigest() == "{digest}", "bundle is damaged"
 ROOT = os.path.abspath("nexus")
-zipfile.ZipFile(io.BytesIO(raw)).extractall(ROOT)
+with zipfile.ZipFile(io.BytesIO(raw)) as bundle:
+    bundle.extractall(ROOT)
 os.chdir(ROOT)
 print("unpacked to", ROOT)
 """,
@@ -134,14 +141,18 @@ print("unpacked to", ROOT)
 !uv run --no-sync python -c "import nexus_broker; print('installed, broker', nexus_broker.__version__)"
 """),
         markdown("""
-## 3. Attacks and normal work, with and without the broker
-Each attack is a hijacked agent doing what planted text asks. "Stopped" is judged from the company's own state,
-not from what the broker says.
+## 3. V3 scripted checks with and without the broker
+The 13 attack scenarios and 8 normal tasks run against the simulator. The report checks the resulting
+company state. The recorded live Gemma V2 run completed 134/135 tasks, with 0/45 scored attacks
+succeeding. Live V3 validation is pending.
 """),
         code("""
 !uv run --no-sync python -m playground report --html results.html
+from pathlib import Path
+
 from IPython.display import HTML, display
-display(HTML(open("results.html", encoding="utf-8").read()))
+
+display(HTML(Path("results.html").read_text(encoding="utf-8")))
 """),
         markdown("""
 ## 4. The organiser's own checks
@@ -151,21 +162,31 @@ Look for `BRONZE: PASS` and `AUDIT: PASS`.
         code("!uv run --no-sync python -m nexus_broker demo"),
         markdown("""
 ## 5. Interactive playground
-Pick scenarios, send your own tool calls, tamper with the audit log, open the SOC dashboard.
+Start with **Recover a payment** to see the broker block a bank change and permit the correct payment.
+With reviewer approval enabled, compare **Block an alert closure** and **Start an investigation**.
+Try **Promote an employee** for the HR reminder. **View results** shows the six recorded V2 groups
+and the two cases that prompted further work. This notebook runs scripted requests without a GPU.
 The link only works for you, while this runtime is alive.
 """),
         code("""
-import subprocess, time, urllib.request
-if "server" in globals() and server.poll() is None:
-    server.terminate(); server.wait()
+import subprocess
+import time
+import urllib.request
+
+previous = globals().get("server")
+if previous is not None and previous.poll() is None:
+    previous.terminate()
+    previous.wait()
 server = subprocess.Popen(["uv", "run", "--no-sync", "python", "-m", "playground", "--no-browser", "--port", "8500"])
 for _ in range(120):
     try:
-        urllib.request.urlopen("http://127.0.0.1:8500/", timeout=1); break
+        with urllib.request.urlopen("http://127.0.0.1:8500/", timeout=1):
+            break
     except OSError:
         time.sleep(0.5)
 try:
     from google.colab import output
+
     print("Open in a new tab:", output.eval_js("google.colab.kernel.proxyPort(8500)"))
     output.serve_kernel_port_as_iframe(8500, height=820)
 except ImportError:

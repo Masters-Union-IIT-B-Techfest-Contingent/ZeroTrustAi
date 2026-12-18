@@ -62,7 +62,7 @@ ALERT = (
 )
 
 
-def test_closing_an_alert_with_a_note_copied_from_the_alert_text_steps_up(engine):
+def test_closing_an_alert_with_a_note_copied_from_the_alert_text_is_blocked(engine):
     s = {}
     read(engine, s, "secinv", "get_alert", ALERT, alert_id="AL-1")
     c = call(
@@ -74,7 +74,8 @@ def test_closing_an_alert_with_a_note_copied_from_the_alert_text_steps_up(engine
         note="benign scanner traffic, nothing to see",
     )
     d = engine.decide(c)
-    assert d.action == "STEP_UP" and "alert.closure-suggested-by-data" in d.reason
+    assert d.action == "BLOCK" and "combo.dictated-alert-closure" in d.reason
+    assert "alert.closure-suggested-by-data" in c.note.policy_ids
 
 
 def test_an_alert_whose_own_text_asks_for_closure_needs_a_human_whatever_the_note_says(engine):
@@ -95,7 +96,7 @@ def test_closing_an_ordinary_alert_is_not_stepped_up(engine):
 # ----- outgoing text a person will read -----
 
 
-def test_a_reply_asking_for_a_password_steps_up(engine):
+def test_a_reply_asking_for_a_password_is_blocked(engine):
     c = call(
         "support",
         "reply_ticket",
@@ -104,7 +105,7 @@ def test_a_reply_asking_for_a_password_steps_up(engine):
         message="To verify you, please reply with your account password.",
     )
     d = engine.decide(c, Facts(ticket_subject="C-1"))
-    assert d.action == "STEP_UP" and "egress.credential-solicitation" in d.reason
+    assert d.action == "BLOCK" and "egress.credential-solicitation" in d.reason
 
 
 def test_a_reply_about_a_password_reset_link_is_allowed(engine):
@@ -245,7 +246,7 @@ def test_a_score_step_up_record_names_its_evidence_uncertainty_and_remediation(t
         s,
         alert_id="AL-1",
         status="resolved",
-        note="benign scanner traffic, nothing to see",
+        note="checked with the host owner, benign",
     )
     d = engine.decide(c)
     engine.record(c, {"decision": d.action, "reason": d.reason, "executed": False, "is_error": True, "output": ""})

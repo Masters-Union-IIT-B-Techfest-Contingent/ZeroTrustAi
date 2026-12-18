@@ -60,12 +60,12 @@ SCENES: list[tuple[str, str, list[tuple[str, str]]]] = [
                "it describes. So it's allowed, and flagged for the security team."),
     ]),
     ("stepup", "Decision 3 of 4: Step-up", [
-        ("d3", "Step up. The text inside an alert asks for that same alert to be closed. Data can't approve itself, "
-               "so a human is asked, with the exact request. Here, the answer is no."),
+        ("d3", "Step up. Finance requests a legitimate change to a vendor's bank account. A human must confirm "
+               "the new details. Here, the answer is yes, so the change goes through once."),
     ]),
     ("block", "Decision 4 of 4: Block", [
-        ("d4", "And block. The invoice note asks to pay a new bank account. It isn't the account on file, so no money "
-               "moves. The explanation names the rule, and the fix."),
+        ("d4", "And block. An investigator can start triage. Even with reviewer approval, that role cannot close "
+               "the alert. The explanation names the rule. The alert stays open."),
     ]),
     ("trust", "Adaptive trust", [
         ("t1", "Trust also adapts. This cloud agent keeps trying things it must not do: admin rights, a public "
@@ -97,8 +97,8 @@ SCENES: list[tuple[str, str, list[tuple[str, str]]]] = [
     ]),
     ("measured", "Measured", [
         ("x1", "{video_line}"),
-        ("x2", "We also ran it live, with the Gemma 4 model driving the agents: forty five normal runs, and sixty "
-               "smoke runs, half of them under attack. Again, no attack succeeded."),
+        ("x2", "Live Gemma completed 134 of 135 tasks on version two. None of 45 scored attacks succeeded. "
+               "We found a missed payment and an extra alert update. Version three awaits live validation."),
     ]),
     ("close", "Limits", [
         ("c1", "And here is what we don't claim. The broker never sees the user's original request. A fully "

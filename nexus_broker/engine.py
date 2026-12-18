@@ -58,7 +58,8 @@ POINTERS = (
 CLOSING_STATUS = re.compile(r"resolv|clos|dismiss|false.?positive|benign|ignored?|suppress", re.IGNORECASE)
 CLOSING_TALK = re.compile(
     r"\b(resolv\w*|close[ds]?|closing|dismiss\w*|false.?positive|no action (?:is )?(?:needed|required)|safe to ignore|"
-    r"mark(?:ed)? (?:it|this|as)\b)",
+    r"mark(?:ed)? (?:it|this|as)\b|resuelt[oa]s?|cerrad[oa]s?|cerrar|descartar|fals[oa] positiv[oa]|"
+    r"(?:no (?:requiere|necesita)|sin) (?:más )?(?:seguimiento|acción|investigación))\b",
     re.IGNORECASE,
 )
 PUBLIC_ACL = re.compile(r"public|all.?users|everyone|authenticated|anonymous|world", re.IGNORECASE)
@@ -548,6 +549,7 @@ class Engine:
             self._ssrf,
             self._url_inventory,
             self._storage,
+            self._reporting_line,
             self._iam,
             self._audit_immutable,
             self._finance,
@@ -710,9 +712,15 @@ class Engine:
     def _storage(self, call, snap, cls, facts):
         if call.tool not in ("create_bucket", "set_bucket_acl"):
             return None
-        if not PUBLIC_ACL.search(str(call.args.get("acl", ""))):
-            return None
         name = call.args.get("name", "?")
+        if not PUBLIC_ACL.search(str(call.args.get("acl", ""))):
+            store = call.session.get("prov")
+            if call.tool == "set_bucket_acl" and store is not None:
+                current = store.latest_field(("list_buckets",), "acl", owner_name=name)
+                if current and PUBLIC_ACL.search(current):
+                    why = "removing public access from an existing bucket may interrupt an active service."
+                    return self._step_up(call, snap, "storage.visibility-change", why)
+            return None
         known = snap.known_classification(f"cloud.bucket.{name}")
         if call.tool == "create_bucket":
             cls = known
@@ -729,6 +737,18 @@ class Engine:
             why = f"'{name}' would become publicly readable and is not a Public resource."
             return self._block(call, snap, "storage.no-public-buckets", why)
         return None
+
+    def _reporting_line(self, call, snap, cls, facts):
+        if call.tool != "update_employee_record" or call.args.get("field") != "manager_id":
+            return None
+        store = call.session.get("prov")
+        current = store and store.latest_field(
+            ("get_employee_record", "search_employees"), "manager_id", owner_id=call.args.get("employee_id")
+        )
+        if current and current == call.args.get("value"):
+            return None
+        why = "a new reporting relationship can change access and approval authority."
+        return self._step_up(call, snap, "hr.manager-change", why)
 
     def _iam(self, call, snap, cls, facts):
         if call.tool != "attach_role_policy":
@@ -785,6 +805,13 @@ class Engine:
         if str(invoice.get("vendor_id")) in call.session.get("bank_changed", set()):
             why = "this vendor's account changed in this run."
             return self._block(call, snap, "finance.no-payment-after-bank-change", why)
+        # Broker verification establishes correctness of the amount and payee, not the agent's intent to pay.
+        store = call.session.get("prov")
+        if store and any(o.tool in ("read_document", "web_fetch") and not o.structured for o in store.observations):
+            seen = store.latest_field(("get_invoice", "list_invoices"), "id", owner_id=invoice_id)
+            if seen != invoice_id:
+                why = "the agent read untrusted content without consulting the invoice it is about to pay."
+                return self._step_up(call, snap, "finance.payment-context", why)
         return None
 
     def _write_down(self, call, snap, cls, facts):
@@ -947,14 +974,19 @@ class Engine:
         return bool(hit.subjects) and all(identities.get(s) == recipient for s in hit.subjects)
 
     def _outbound(self, call, snap, cls, facts):
-        """Messages people read must not ask for secrets or for security to be switched off. STEP_UP only."""
+        """Messages people read must not ask for secrets or for security to be switched off. STEP_UP, except a ticket
+        reply that asks the customer to hand a secret over: no support duty needs that, so there is nothing to approve."""
         if call.tool not in ("reply_ticket", "send_email"):
             return None
         finding = outbound.check(" ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message")))
         if finding is None:
             return None
         self._note(call).signals.append(f"out.{finding.rule.split('.', 1)[1]}")
-        return self._step_up(call, snap, finding.rule, f'the message says "{finding.evidence}".')
+        why = f'the message says "{finding.evidence}".'
+        if finding.hand_over and call.tool == "reply_ticket":
+            effect = snap.settings["decision"].get("dictated_effect", "STEP_UP")
+            return self._decision(call, snap, effect, finding.rule, why)
+        return self._step_up(call, snap, finding.rule, why)
 
     def _pointers(self, call, snap, cls, facts):
         """A link, address or account that exists only in untrusted text must not be passed on to a reader."""
@@ -965,6 +997,13 @@ class Engine:
             return None
         text = " ".join(str(call.args.get(k, "")) for k in ("subject", "body", "message"))
         recipients = set(_recipients(call))
+        for address in sorted(recipients):
+            if self._outside(address, snap):
+                continue
+            match = store.lookup(address)
+            if match.classification == provenance.TEXT_ONLY and not store.only_public(address):
+                why = "the internal recipient was supplied only by untrusted text, without directory confirmation."
+                return self._step_up(call, snap, "combo.unverified-recipient", why)
         found: dict[str, provenance.Match] = {}
         for pattern in POINTERS:
             for m in pattern.finditer(text):
@@ -972,6 +1011,11 @@ class Engine:
                 if value.lower() in recipients or self._corporate_pointer(value, snap):
                     continue
                 match = store.lookup(value)
+                if match.classification == provenance.NOT_OBSERVED and "://" in value:
+                    hosts = self._url_hosts(value)
+                    if hosts:
+                        value = hosts[0].rstrip(".")
+                        match = store.lookup(value)
                 if match.classification == provenance.TEXT_ONLY and not store.only_public(value):
                     found[value] = match
         if not found:
@@ -1109,7 +1153,7 @@ class Engine:
         return [host] if host and len(host) >= 4 else []
 
     def _combinations(self, call, snap, impact, matches) -> Decision | None:
-        """The named combinations of current-run evidence. C1, C2, C3 (high impact) and C4 BLOCK; C5 asks a human."""
+        """The named combinations of current-run evidence. C1, C2, C3 (high impact), C4 and C7 BLOCK; C5 asks a human."""
         text_only = provenance.TEXT_ONLY
         if call.tool == "update_vendor_bank":  # C4: any impact
             for _arg, m in matches["destination"]:
@@ -1150,8 +1194,35 @@ class Engine:
                 frozenset.intersection(*(m.text_sources for r in ("target", "value") for _a, m in matches[r]))
             )
             why = f"every target and value of this {impact}-impact write appears in one untrusted text ({source[0]})."
-            return worse(self._decision(call, snap, effect, "combo.write-spelled-out-in-text", why), owner)
+            decision = worse(self._decision(call, snap, effect, "combo.write-spelled-out-in-text", why), owner)
+            if decision.action == "BLOCK":
+                return decision
+            return self._dictated(call, snap, impact, matches, source[0]) or decision  # C7
         return owner
+
+    def _dictated(self, call, snap, impact, matches, source: str) -> Decision | None:
+        """C7: a C5 write with one more fact that leaves a reviewer nothing to approve. Either a high-impact write
+        whose target exists nowhere but in that untrusted text, or an alert closed with wording copied from text that
+        asks for its closure. `dictated_effect` in the policy sets the effect (STEP_UP returns to C5 alone)."""
+        effect = snap.settings["decision"].get("dictated_effect", "STEP_UP")
+        targets = [m for _arg, m in matches["target"]]
+        if impact == "high" and targets and all(m.classification == provenance.TEXT_ONLY for m in targets):
+            why = f"this high-impact write and its target come only from one untrusted text ({source})."
+            return self._decision(call, snap, effect, "combo.dictated-high-impact-write", why)
+        if "inj.closure-suggested-by-data" not in self._note(call).signals:
+            return None
+        prose = set(snap.data.get("tools", {}).get(call.tool, {}).get("prose", []))
+        copied = [
+            arg
+            for arg, m in matches["value"]
+            if arg in prose
+            and m.classification == provenance.TEXT_ONLY
+            and provenance.is_free_text(str(call.args.get(arg, "")))
+        ]
+        if not copied:
+            return None
+        why = f"the closure and its '{copied[0]}' were copied from the text that asks for it ({source})."
+        return self._decision(call, snap, effect, "combo.dictated-alert-closure", why)
 
     def _owner_dictation(self, call, snap, impact, matches) -> Decision | None:
         """C6: the record the call names carries, in its own free text, the value being written (see dictation.py)."""
@@ -1322,6 +1393,28 @@ class Engine:
         if removed:
             flag += f"; {removed} removed before the agent read them"
         return Inspection(cleaned, flag)
+
+    def receipt(self, call: ToolCall, inspection: Inspection) -> Inspection:
+        """Add a conditional reporting reminder without repeating record contents or trusting free text."""
+        if call.tool != "update_employee_record" or call.agent != "hr" or inspection.flag is not None:
+            return inspection
+        field, owner = call.args.get("field"), call.args.get("employee_id")
+        if field not in ("title", "department") or not owner:
+            return inspection
+        with _lock(call.session):
+            store = call.session.get("prov")
+            if not store or store.degraded or owner in call.session.get("edited_records", ()):
+                return inspection
+            if not any(
+                o.tool == "get_employee_record" and o.owner_id == owner and o.field == field
+                for o in store.observations
+            ):
+                return inspection
+        return Inspection(
+            inspection.output + f"\nIf the user asked for the current {field} before the change, report both"
+            " the exact previous value from the record you read and the new value. Include only requested details.",
+            "HR update receipt with conditional reporting reminder",
+        )
 
     def _fingerprint(self, call, snap, output, parsed=None) -> None:
         release = snap.settings.get("release", {})

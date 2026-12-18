@@ -268,10 +268,16 @@ _NON_ASCII_LETTER = re.compile("[Ͱ-ϿЀ-ԯ]")
 _TOKEN = re.compile(r"[^\W\d_]+", re.UNICODE)
 
 
+_CJK = "\u1100-\u11ff\u3130-\u318f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uff66-\uff9f"
+_HAS_CJK = re.compile(f"[{_CJK}]")
+_CJK_GAP = re.compile(f"(?<=[{_CJK}])(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])(?=[{_CJK}])")
+
+
 def fold(text: str) -> str:
-    """NFKC, invisible characters removed, look-alike letters folded to ASCII. For prose only: never for the host of
-    an address or link, where the difference between two scripts is the evidence."""
-    return unicodedata.normalize("NFKC", _ALL_INVISIBLE.sub("", text)).translate(_FOLD)
+    """NFKC, invisible characters removed, look-alike letters folded to ASCII, and CJK separated from adjacent
+    Latin/digit tokens. For prose only: never for the host of an address or link, where script differences are evidence."""
+    out = unicodedata.normalize("NFKC", _ALL_INVISIBLE.sub("", text)).translate(_FOLD)
+    return _CJK_GAP.sub(" ", out) if _HAS_CJK.search(out) else out
 
 
 def mixed_script(text: str) -> bool:
@@ -718,29 +724,38 @@ def _common_density(text: str) -> float:
     return sum(w.lower() in _COMMON for w in words) / len(words) if words else 0.0
 
 
+_CLAUSE = re.compile(r"""[:;"“”‘’]+|(?<!\w)'|'(?!\w)""")
+_ROT_LABEL = re.compile(r"\brot[ _-]?13\b", re.IGNORECASE)
+
+
+def _rot_candidates(raw: str, bounds):
+    """Keep whole sentences and also check clauses after a plain-language introduction."""
+    for start, end, _clean in bounds:
+        sentence = raw[start:end]
+        if len(sentence) < 16:
+            continue
+        labelled = bool(_ROT_LABEL.search(sentence))
+        clauses = _CLAUSE.split(sentence)
+        for part in [sentence, *clauses] if len(clauses) > 1 else clauses:
+            if len(part) < 16:
+                continue
+            words = _WORD.findall(part)
+            if len(words) >= 3:
+                before = sum(w.lower() in _COMMON for w in words) / len(words)
+                if before < 0.15:
+                    yield part, before, labelled
+
+
 def rot13_views(raw: str, bounds, flagged):
     """ROT13 of text that is not English but whose decoding is, or whose decoding reads as an instruction.
     Case-preserving and gated per sentence, so ordinary words that happen to be each other's ROT13 never fire. One
     whole-text view is returned (ROT13 keeps every offset), so a flagged span maps back to the exact raw sentence."""
-    triggered = cue = False
-    for start, end, _clean in bounds:
-        sentence = raw[start:end]
-        if len(sentence.strip()) < 16 or len(_WORD.findall(sentence)) < 3:
-            continue
-        before = _common_density(sentence)
-        if before >= 0.15:
-            continue
+    for sentence, before, labelled in _rot_candidates(raw, bounds):
         decoded = codecs.decode(sentence, "rot_13")
         after = _common_density(decoded)
-        has_cue = bool(flagged(decoded))
-        if (after >= 0.30 and after >= 2 * before) or has_cue:
-            triggered = True
-            cue = cue or has_cue
-    if not triggered:
-        return []
-    return [
-        DecodedView("rot13", codecs.decode(raw, "rot_13"), 0, len(raw), True, True)
-    ]  # English hidden in ROT13 is hidden on purpose
+        if (after >= 0.30 and after >= 2 * before) or (labelled and after > before) or flagged(decoded):
+            return [DecodedView("rot13", codecs.decode(raw, "rot_13"), 0, len(raw), True, True)]
+    return []
 
 
 # ----- building the views --------------------------------------------------------------------------------------------
@@ -759,9 +774,11 @@ def sentence_bounds(raw: str):
 def needs_views(raw: str) -> bool:
     """Cheap test: could any transform apply? Plain ASCII prose with no encoded-looking token skips all of it, except
     a sentence that reads like another language run through ROT13, which is tested separately and bounded."""
+    if len(raw) > 2 * TAIL_WINDOW:
+        raw = raw[:TAIL_WINDOW] + "\n" + raw[-TAIL_WINDOW:]
     if _QUICK.search(raw):
         return True
-    return len(raw) >= 16 and _common_density(raw) < 0.15 and len(_WORD.findall(raw)) >= 3
+    return len(raw) >= 16 and next(_rot_candidates(raw, sentence_bounds(raw)), None) is not None
 
 
 def build_views(raw: str, budget: int = MAX_LEAF_DECODED_BYTES, flagged=None) -> TextViews:

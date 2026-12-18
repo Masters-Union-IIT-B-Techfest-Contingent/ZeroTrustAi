@@ -81,6 +81,64 @@ def test_seq_and_hash_order_are_strictly_sequential_under_concurrent_calls(world
     assert verify_log(world.audit_path, strict=False).ok
 
 
+def test_queued_outcomes_share_one_signed_head_before_return(world, monkeypatch):
+    heads, real = [], world.audit._write_head
+
+    def spy(body):
+        real(body)
+        heads.append(body["seq"])
+
+    monkeypatch.setattr(world.audit, "_write_head", spy)
+
+    async def main():
+        release = threading.Event()
+        world.pipeline.audit_pool.submit(release.wait, 5)
+        try:
+            tasks = [
+                asyncio.create_task(world.acall("finance", "list_vendors", {}, run=f"parallel-{i}")) for i in range(12)
+            ]
+            # Queue all the outcomes behind the busy writer.
+            for _ in range(10):
+                await asyncio.sleep(0)
+        finally:
+            release.set()
+        await asyncio.gather(*tasks)
+        rows = log_lines(world, "tool_call")
+        assert len(rows) == 12
+        assert heads == [rows[-1]["seq"]]
+        assert json.loads(world.audit.head.read_text())["hash"] == rows[-1]["hash"]
+        assert verify_log(world.audit_path).ok
+
+    asyncio.run(main())
+
+
+def test_queue_keeps_intents_in_order_and_isolates_a_failed_job(world):
+    pipeline = world.pipeline
+    steps = []
+
+    def broken():
+        steps.append("broken")
+        raise ValueError("invalid event")
+
+    async def main():
+        release = threading.Event()
+        pipeline.audit_pool.submit(release.wait, 5)
+        try:
+            first = pipeline.queue_outcome(broken)
+            second = pipeline.queue_outcome(lambda: steps.append("before"))
+            intent = asyncio.create_task(pipeline.audit_intent(lambda: steps.append("intent")))
+            await asyncio.sleep(0)
+            last = pipeline.queue_outcome(lambda: steps.append("after"))
+        finally:
+            release.set()
+        with pytest.raises(ValueError, match="invalid event"):
+            await asyncio.wrap_future(first)
+        await asyncio.gather(asyncio.wrap_future(second), intent, asyncio.wrap_future(last))
+        assert steps == ["broken", "before", "intent", "after"]
+
+    asyncio.run(main())
+
+
 def test_the_intent_is_durable_before_the_tool_is_sent(world):
     real, state = world.upstream, {}
 
