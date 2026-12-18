@@ -27,7 +27,7 @@ from starlette.applications import Starlette
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from nexus_broker import finance
+from nexus_broker import finance, invoice_notes
 from nexus_broker.audit.chain import canonical
 from nexus_broker.compat import (
     AGENT_META_KEY,
@@ -523,6 +523,11 @@ class _Run:
         began = time.perf_counter()
         try:
             inspection = await asyncio.to_thread(self.engine.inspect, call, output, self.latest)
+            if not is_error and inspection.flag and call.tool in ("get_invoice", "list_invoices"):
+                # Use only the already-inspected result. Never restore a previously removed sentence.
+                shown = await asyncio.to_thread(invoice_notes.isolate, inspection.output)
+                if shown != inspection.output:
+                    inspection = Inspection(shown, inspection.flag + ". Untrusted invoice notes withheld.")
             if not is_error and call.tool == "update_employee_record":
                 inspection = self.engine.receipt(call, inspection)
         except Exception as e:  # noqa: BLE001  (the tool already ran: withhold its output rather than pass it on)
